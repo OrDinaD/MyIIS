@@ -121,6 +121,21 @@ final class GatewayReliabilityTests: XCTestCase {
         XCTAssertEqual(service.lastRegisteredGroup, "420604")
     }
 
+    func testSchedulePreferenceChangesInvalidateRegistrationDeduplication() async {
+        var requests = 0
+        MockURLProtocol.requestHandler = { request in
+            requests += 1
+            return (Self.response(request, status: 200), Data(#"{"schedule_changes_enabled":false}"#.utf8))
+        }
+
+        let service = RemoteNotificationService(defaults: defaults, session: session)
+        await service.registerOnGateway(token: "test-token", targetGroup: "420603")
+        defaults.set(false, forKey: ScheduleNotificationMonitorService.scheduleChangesEnabledKey)
+        await service.registerOnGateway(token: "test-token", targetGroup: "420603")
+        await service.registerOnGateway(token: "test-token", targetGroup: "420603")
+        XCTAssertEqual(requests, 2)
+    }
+
     func testRejectedPushRegistrationIsNotRecordedAsSuccessful() async {
         MockURLProtocol.requestHandler = { request in
             (Self.response(request, status: 400), Data())

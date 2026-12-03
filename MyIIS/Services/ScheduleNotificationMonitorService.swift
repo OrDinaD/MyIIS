@@ -42,9 +42,13 @@ final class ScheduleNotificationMonitorService: NSObject {
             return defaults.bool(forKey: Self.scheduleChangesEnabledKey)
         }
         set {
+            guard newValue != isScheduleChangesEnabled else { return }
             defaults.set(newValue, forKey: Self.scheduleChangesEnabledKey)
-            if newValue {
-                Task { await requestAuthorization() }
+            Task {
+                if newValue, isScheduleChangesEnabled {
+                    await requestAuthorization()
+                }
+                await RemoteNotificationService.shared.syncScheduleNotificationPreference()
             }
         }
     }
@@ -136,7 +140,7 @@ final class ScheduleNotificationMonitorService: NSObject {
             UserDefaultsPayloadStore.save(data, forKey: key, in: defaults)
             defaults.removeObject(forKey: "\(Self.legacyScheduleHashKey).\(group)")
 
-            guard !suppressLocalAlerts, let previous,
+            guard isScheduleChangesEnabled, !suppressLocalAlerts, let previous,
                   let summary = snapshot.summary(since: previous) else { return .newData }
             let content = UNMutableNotificationContent()
             content.title = summary.title

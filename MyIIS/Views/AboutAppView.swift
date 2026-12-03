@@ -177,6 +177,11 @@ struct AboutAppView: View {
                     }
                 }
                 .padding(.vertical, 12)
+
+                divider
+
+                ScheduleChangeNotificationToggle()
+                    .padding(.vertical, 12)
             }
         }
     }

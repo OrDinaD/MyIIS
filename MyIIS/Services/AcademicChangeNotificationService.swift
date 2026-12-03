@@ -182,7 +182,9 @@ final class AcademicChangeNotificationService: NSObject {
         userDefaults.set(now, forKey: Self.lastCheckDefaultsKey)
 
         guard deliverNotifications, let oldSnapshot else { return [] }
-        let changes = newSnapshot.changes(since: oldSnapshot)
+        let changes = newSnapshot.changes(since: oldSnapshot).filter {
+            $0.source != .schedule || ScheduleNotificationMonitorService.shared.isScheduleChangesEnabled
+        }
         if !changes.isEmpty {
             await deliverNotification(for: changes)
         }
@@ -506,7 +508,13 @@ extension AcademicChangeNotificationService: UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        let request = notification.request
+        let isScheduleAlert = request.identifier.hasPrefix("schedule-change-")
+            || (request.content.userInfo["action"] as? String) == "schedule_update"
+        if isScheduleAlert, !ScheduleNotificationMonitorService.shared.isScheduleChangesEnabled {
+            return []
+        }
+        return [.banner, .list, .sound]
     }
 
     func userNotificationCenter(

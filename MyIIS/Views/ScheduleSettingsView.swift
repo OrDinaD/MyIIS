@@ -23,12 +23,6 @@ struct ScheduleSettingsView: View {
     private var lessonTrackingEnabled = true
 
     @AppStorage(
-        ScheduleNotificationMonitorService.scheduleChangesEnabledKey,
-        store: UserDefaults(suiteName: AppGroup.identifier) ?? .standard
-    )
-    private var isScheduleChangesNotificationsEnabled = true
-
-    @AppStorage(
         ScheduleNotificationMonitorService.announcementsEnabledKey,
         store: UserDefaults(suiteName: AppGroup.identifier) ?? .standard
     )
@@ -189,27 +183,7 @@ struct ScheduleSettingsView: View {
 
     private var notificationsSection: some View {
         Section {
-            Toggle(isOn: $isScheduleChangesNotificationsEnabled) {
-                Label {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(NSLocalizedString("schedule_notify_changes_title", value: "Изменения в расписании", comment: ""))
-                            .fontWeight(.medium)
-                        Text(NSLocalizedString("schedule_notify_changes_subtitle", value: "Уведомлять при переносе пар и смене аудиторий вашей группы", comment: ""))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                } icon: {
-                    Image(systemName: "bell.badge.fill")
-                        .foregroundStyle(.orange)
-                }
-            }
-            .onChange(of: isScheduleChangesNotificationsEnabled) { _, enabled in
-                if enabled {
-                    Task {
-                        await ScheduleNotificationMonitorService.shared.requestAuthorization()
-                    }
-                }
-            }
+            ScheduleChangeNotificationToggle()
 
             Toggle(isOn: $isAnnouncementsNotificationsEnabled) {
                 Label {
@@ -315,7 +289,7 @@ struct ScheduleSettingsView: View {
         cardDensityRaw = ScheduleCardDensity.regular.rawValue
         otherSubgroupRaw = ScheduleOtherSubgroupDisplay.compact.rawValue
         lessonTrackingEnabled = true
-        isScheduleChangesNotificationsEnabled = true
+        ScheduleNotificationMonitorService.shared.isScheduleChangesEnabled = true
         isAnnouncementsNotificationsEnabled = true
         WidgetScheduleSelection.useAccountGroup(in: WidgetScheduleSelection.defaults)
         ClassScheduleWidgetDataStore.clear()
@@ -323,6 +297,35 @@ struct ScheduleSettingsView: View {
         WatchScheduleConnectivityService.shared.clear()
         Task { await WidgetScheduleRefreshService.shared.refresh(force: true) }
         resetAllColors()
+    }
+}
+
+struct ScheduleChangeNotificationToggle: View {
+    @AppStorage(
+        ScheduleNotificationMonitorService.scheduleChangesEnabledKey,
+        store: UserDefaults(suiteName: AppGroup.identifier) ?? .standard
+    )
+    private var isEnabled = true
+
+    var body: some View {
+        Toggle(isOn: Binding(
+            get: { isEnabled },
+            set: { ScheduleNotificationMonitorService.shared.isScheduleChangesEnabled = $0 }
+        )) {
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("schedule_notify_changes_title")
+                        .fontWeight(.medium)
+                    Text("schedule_notify_changes_subtitle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "bell.badge.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }
 

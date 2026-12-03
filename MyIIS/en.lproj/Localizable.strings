@@ -76,6 +76,8 @@
 "about_terms" = "Terms and Conditions";
 "about_title" = "About App";
 "activities_brsm" = "BRSM";
+"schedule_notify_changes_title" = "Schedule changes";
+"schedule_notify_changes_subtitle" = "Rescheduled classes, room changes, and exam schedule updates";
 "activities_brsm_subtitle" = "BRSM membership.";
 "activities_checking_status" = "Checking status...";
 "activities_empty" = "No activities";

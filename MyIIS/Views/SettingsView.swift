@@ -48,6 +48,11 @@ struct SettingsView: View {
                             settingsRow(for: item)
                                 .listRowBackground(Color.clear)
                         }
+                        if section == .notifications {
+                            ScheduleChangeNotificationToggle()
+                                .toggleStyle(SwitchToggleStyle(tint: .purple))
+                                .listRowBackground(Color.clear)
+                        }
                     } header: {
                         sectionHeader(for: section)
                             .textCase(nil)

@@ -85,7 +85,10 @@ final class RemoteNotificationService: NSObject {
         let environment = "production"
         #endif
 
-        let identity = [token, validGroup, environment].joined(separator: "|")
+        let scheduleEnabled = defaults.object(
+            forKey: ScheduleNotificationMonitorService.scheduleChangesEnabledKey
+        ) as? Bool ?? true
+        let identity = [token, validGroup, environment, String(scheduleEnabled)].joined(separator: "|")
         if let currentTask = registrationTask {
             let currentIdentity = registrationIdentity
             await currentTask.value
@@ -103,7 +106,12 @@ final class RemoteNotificationService: NSObject {
             return
         }
         registrationIdentity = identity
-        let task = Task { await sendRegistration(token: token, group: validGroup, environment: environment, identity: identity) }
+        let task = Task {
+            await sendRegistration(
+                token: token, group: validGroup, environment: environment,
+                scheduleEnabled: scheduleEnabled, identity: identity
+            )
+        }
         registrationTask = task
         await task.value
         if registrationIdentity == identity {
@@ -112,8 +120,16 @@ final class RemoteNotificationService: NSObject {
         }
     }
 
-    private func sendRegistration(token: String, group: String, environment: String, identity: String) async {
-        let payload = ["device_token": token, "group": group, "platform": "ios", "environment": environment]
+    private func sendRegistration(
+        token: String, group: String, environment: String, scheduleEnabled: Bool, identity: String
+    ) async {
+        let payload: [String: Any] = [
+            "device_token": token,
+            "group": group,
+            "platform": "ios",
+            "environment": environment,
+            "schedule_changes_enabled": scheduleEnabled
+        ]
         var request = URLRequest(url: Self.registrationEndpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -122,9 +138,13 @@ final class RemoteNotificationService: NSObject {
 
         for attempt in 0..<3 {
             do {
-                let (_, response) = try await session.data(for: request)
+                let (data, response) = try await session.data(for: request)
                 guard let http = response as? HTTPURLResponse else { return }
                 if (200...299).contains(http.statusCode) {
+                    if !scheduleEnabled {
+                        let confirmation = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                        guard confirmation?["schedule_changes_enabled"] as? Bool == false else { return }
+                    }
                     defaults.set(group, forKey: Self.registeredGroupDefaultsKey)
                     defaults.set(identity, forKey: Self.confirmedIdentityKey)
                     defaults.set(Date(), forKey: Self.confirmedAtKey)
@@ -139,6 +159,14 @@ final class RemoteNotificationService: NSObject {
             guard attempt < 2 else { return }
             do { try await Task.sleep(for: .seconds(attempt + 1)) } catch { return }
         }
+    }
+
+    func syncScheduleNotificationPreference() async {
+        defaults.removeObject(forKey: Self.confirmedIdentityKey)
+        let group = AuthenticationService.shared.currentUser?.education.group
+            ?? defaults.string(forKey: "services.schedule.lastGroup")
+            ?? lastRegisteredGroup
+        await registerOnGateway(targetGroup: group)
     }
 
     /// Обработка входящего удаленного пуша (в том числе фонового Silent Push).

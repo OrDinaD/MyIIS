@@ -76,6 +76,8 @@
 "about_terms" = "Правила использования";
 "about_title" = "О приложении";
 "activities_brsm" = "БРСМ";
+"schedule_notify_changes_title" = "Изменения в расписании";
+"schedule_notify_changes_subtitle" = "Переносы пар, смена аудиторий и изменения в расписании сессии";
 "activities_brsm_subtitle" = "Членство в БРСМ.";
 "activities_checking_status" = "Проверяем статус...";
 "activities_empty" = "Активностей нет";
