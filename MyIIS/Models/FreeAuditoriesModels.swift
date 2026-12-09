@@ -7,6 +7,7 @@ import Foundation
 
 /// Информация о свободных и занятых аудиториях в корпусе.
 public struct FreeAuditoriesResponse: Codable, Sendable {
+    public let date: String?
     public let building: String
     public let day: String
     public let timeSlot: String
@@ -22,8 +23,10 @@ public struct FreeAuditoriesResponse: Codable, Sendable {
         weekNumber: Int,
         totalAuditories: Int,
         freeAuditories: [String],
-        busyAuditories: [String]? = nil
+        busyAuditories: [String]? = nil,
+        date: String? = nil
     ) {
+        self.date = date
         self.building = building
         self.day = day
         self.timeSlot = timeSlot
@@ -78,13 +81,14 @@ public struct LessonTimeSlot: Identifiable, Hashable, Sendable {
 
 /// Корпуса БГУИР.
 public enum BSUIRBuilding: String, CaseIterable, Identifiable, Sendable {
-    case b4 = "4"
-    case b1 = "1"
-    case b2 = "2"
-    case b3 = "3"
-    case b5 = "5"
-    case b7 = "7"
-    case b8 = "8"
+    case building4 = "4"
+    case building1 = "1"
+    case building2 = "2"
+    case building3 = "3"
+    case building5 = "5"
+    case building6 = "6"
+    case building7 = "7"
+    case building8 = "8"
 
     public var id: String { rawValue }
 

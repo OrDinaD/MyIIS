@@ -9,27 +9,34 @@ import SwiftUI
 struct FreeAuditoriesView: View {
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selectedBuilding: BSUIRBuilding = .b4
-    @State private var selectedSlot: Int = LessonTimeSlot.currentSlot()
+    @State private var selectedBuilding: BSUIRBuilding = .building4
+    @State private var selectedSlot: Int = LessonTimeSlot.currentSlot(calendar: Self.minskCalendar)
     @State private var selectedDay: String = Self.currentDayName()
-    @State private var weekNumber: Int = 1
+    @State private var weekNumber: Int?
+    @State private var reloadCount = 0
     @State private var searchQuery: String = ""
 
     @State private var response: FreeAuditoriesResponse?
-    @State private var isLoading: Bool = false
+    @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var displayedDate: String?
 
     private let service = FreeAuditoriesService.shared
 
     private static let daysOfWeek = [
-        "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"
+        "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"
     ]
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 buildingPicker
-                slotAndDayBar
+                VStack(alignment: .leading, spacing: 8) {
+                    slotAndDayBar
+                    weekPicker
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
 
                 Divider()
 
@@ -51,10 +58,11 @@ struct FreeAuditoriesView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        Task { await loadData() }
+                        reloadCount += 1
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
+                    .accessibilityLabel("Обновить список аудиторий")
                     .disabled(isLoading)
                 }
             }
@@ -63,7 +71,7 @@ struct FreeAuditoriesView: View {
                 placement: .navigationBarDrawer(displayMode: .automatic),
                 prompt: Text(NSLocalizedString("free_auditories_search_prompt", value: "Номер аудитории...", comment: ""))
             )
-            .task {
+            .task(id: requestID) {
                 await loadData()
             }
         }
@@ -76,10 +84,7 @@ struct FreeAuditoriesView: View {
             HStack(spacing: 8) {
                 ForEach(BSUIRBuilding.allCases) { building in
                     Button {
-                        if selectedBuilding != building {
-                            selectedBuilding = building
-                            Task { await loadData() }
-                        }
+                        selectedBuilding = building
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "building.2.fill")
@@ -97,6 +102,7 @@ struct FreeAuditoriesView: View {
                         )
                         .foregroundStyle(selectedBuilding == building ? .white : .primary)
                     }
+                    .accessibilityAddTraits(selectedBuilding == building ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 16)
@@ -131,11 +137,6 @@ struct FreeAuditoriesView: View {
                 .padding(.vertical, 6)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
             }
-            .onChange(of: selectedSlot) {
-                Task { await loadData() }
-            }
-
-            Spacer()
 
             Menu {
                 Picker("День", selection: $selectedDay) {
@@ -159,13 +160,30 @@ struct FreeAuditoriesView: View {
                 .padding(.vertical, 6)
                 .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
             }
-            .onChange(of: selectedDay) {
-                Task { await loadData() }
-            }
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-        .background(Color(uiColor: .systemBackground))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var weekPicker: some View {
+        Menu {
+            Picker("Учебная неделя", selection: $weekNumber) {
+                Text("Текущая").tag(nil as Int?)
+                ForEach(1...4, id: \.self) { week in
+                    Text("\(week) неделя").tag(Optional(week))
+                }
+            }
+        } label: {
+            Label {
+                if let weekNumber {
+                    Text("Учебная неделя: \(weekNumber)")
+                } else {
+                    Text("Текущая учебная неделя")
+                }
+            } icon: {
+                Image(systemName: "calendar.badge.clock")
+            }
+            .font(.subheadline)
+        }
     }
 
     private var contentView: some View {
@@ -188,12 +206,17 @@ struct FreeAuditoriesView: View {
                     Circle()
                         .fill(Color.green)
                         .frame(width: 8, height: 8)
-                    Text("Свободно: \(filteredAuditories(resp.freeAuditories).count)")
+                    Text("Свободно: \(resp.freeAuditories.count)")
                         .font(.headline.weight(.semibold))
                 }
-                Text("\(resp.building) корпус • \(resp.day) • \(resp.timeSlot)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(resp.building) корпус • \(resp.day) • \(resp.timeSlot)")
+                    if let displayedDate {
+                        Text("\(displayedDate) • \(resp.weekNumber) учебная неделя")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
@@ -222,7 +245,9 @@ struct FreeAuditoriesView: View {
                     Image(systemName: "door.left.hand.closed")
                         .font(.largeTitle)
                         .foregroundStyle(.secondary)
-                    Text("Нет свободных аудиторий по заданным параметрам")
+                    Text(resp.freeAuditories.isEmpty
+                         ? "На эту пару нет свободных аудиторий"
+                         : "По этому номеру ничего не найдено")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -280,7 +305,7 @@ struct FreeAuditoriesView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Button("Повторить") {
-                Task { await loadData() }
+                reloadCount += 1
             }
             .buttonStyle(.bordered)
         }
@@ -296,8 +321,14 @@ struct FreeAuditoriesView: View {
         return list.filter { $0.lowercased().contains(query) }
     }
 
+    private var requestID: String {
+        "\(selectedBuilding.rawValue)|\(selectedDay)|\(selectedSlot)|\(weekNumber ?? 0)|\(reloadCount)"
+    }
+
     private func loadData() async {
+        let requestedID = requestID
         isLoading = true
+        response = nil
         errorMessage = nil
         do {
             let res = try await service.fetchFreeAuditories(
@@ -306,14 +337,38 @@ struct FreeAuditoriesView: View {
                 slot: selectedSlot,
                 week: weekNumber
             )
-            self.response = res
+            guard !Task.isCancelled, requestID == requestedID else { return }
+            displayedDate = res.date.map(Self.formatDate)
+            response = res
         } catch {
-            self.errorMessage = "Не удалось загрузить аудитории: \(error.localizedDescription)"
+            guard !Task.isCancelled, requestID == requestedID else { return }
+            errorMessage = "Данные о занятости аудиторий пока недоступны."
         }
         isLoading = false
     }
 
-    private static func currentDayName(at date: Date = Date(), calendar: Calendar = .current) -> String {
+    private static func formatDate(_ value: String) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.calendar = minskCalendar
+        parser.timeZone = minskCalendar.timeZone
+        parser.dateFormat = "yyyy-MM-dd"
+        guard let date = parser.date(from: value) else { return value }
+
+        let formatter = DateFormatter()
+        formatter.timeZone = minskCalendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("d MMMM")
+        return formatter.string(from: date)
+    }
+
+    private static var minskCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Minsk") ?? .gmt
+        return calendar
+    }
+
+    private static func currentDayName(at date: Date = Date()) -> String {
+        let calendar = minskCalendar
         let weekday = calendar.component(.weekday, from: date)
         // 1 = Sun, 2 = Mon, 3 = Tue, 4 = Wed, 5 = Thu, 6 = Fri, 7 = Sat
         switch weekday {
@@ -323,7 +378,7 @@ struct FreeAuditoriesView: View {
         case 5: return "Четверг"
         case 6: return "Пятница"
         case 7: return "Суббота"
-        default: return "Понедельник"
+        default: return "Воскресенье"
         }
     }
 }

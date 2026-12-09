@@ -26,19 +26,19 @@ final class FreeAuditoriesAndNotificationTests: XCTestCase {
     // MARK: - BSUIRBuilding Tests
 
     func testBSUIRBuildingProperties() {
-        XCTAssertEqual(BSUIRBuilding.allCases.count, 7)
+        XCTAssertEqual(BSUIRBuilding.allCases.count, 8)
 
-        let building4 = BSUIRBuilding.b4
+        let building4 = BSUIRBuilding.building4
         XCTAssertEqual(building4.rawValue, "4")
         XCTAssertEqual(building4.displayName, "4 корпус")
         XCTAssertEqual(building4.shortName, "4 к.")
 
-        let building1 = BSUIRBuilding.b1
+        let building1 = BSUIRBuilding.building1
         XCTAssertEqual(building1.rawValue, "1")
         XCTAssertEqual(building1.displayName, "1 корпус")
         XCTAssertEqual(building1.shortName, "1 к.")
 
-        let building5 = BSUIRBuilding.b5
+        let building5 = BSUIRBuilding.building5
         XCTAssertEqual(building5.rawValue, "5")
         XCTAssertEqual(building5.displayName, "5 корпус")
         XCTAssertEqual(building5.shortName, "5 к.")

@@ -64,6 +64,10 @@ public final class FreeAuditoriesService: Sendable {
             throw URLError(.badServerResponse)
         }
 
-        return try JSONDecoder().decode(FreeAuditoriesResponse.self, from: data)
+        let availability = try JSONDecoder().decode(FreeAuditoriesResponse.self, from: data)
+        guard availability.date != nil, availability.busyAuditories != nil else {
+            throw URLError(.badServerResponse)
+        }
+        return availability
     }
 }
