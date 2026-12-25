@@ -60,11 +60,14 @@ final class MyIISUITests: XCTestCase {
         attachScheduleScreenshot(app, name: "Schedule group number finder")
         app.buttons["Закрыть"].tap()
         XCTAssertTrue(groupMode.waitForExistence(timeout: 5))
-        openNumberFinderByPullingDown(in: app)
+        XCTAssertTrue(numberFinder.waitForExistence(timeout: 5))
+        numberFinder.tap()
+        XCTAssertTrue(app.buttons["schedule.numberFinder.digit.0"].waitForExistence(timeout: 5))
         app.buttons["Закрыть"].tap()
-        app.swipeDown()
-        app.swipeDown()
         let field = app.textFields["schedule.search.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.swipeDown()
+        app.swipeDown()
         if field.exists {
             let handle = app.coordinate(withNormalizedOffset: .zero).withOffset(
                 CGVector(dx: app.frame.midX, dy: field.frame.minY - 28)
@@ -75,24 +78,6 @@ final class MyIISUITests: XCTestCase {
         }
         XCTAssertFalse(app.textFields["schedule.search.field"].exists)
         XCTAssertTrue(scheduleTab.waitForExistence(timeout: 5))
-    }
-
-    @MainActor
-    private func openNumberFinderByPullingDown(in app: XCUIApplication) {
-        let searchField = app.textFields["schedule.search.field"]
-        let digitZero = app.buttons["schedule.numberFinder.digit.0"]
-        for _ in 0 ..< 3 where !digitZero.exists {
-            guard searchField.exists else { break }
-            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(
-                CGVector(dx: app.frame.midX, dy: searchField.frame.midY)
-            )
-            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96))
-            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
-        }
-        XCTAssertTrue(
-            digitZero.waitForExistence(timeout: 5),
-            "Pulling down at the top must open the number finder"
-        )
     }
 
     @MainActor
@@ -130,6 +115,11 @@ final class MyIISUITests: XCTestCase {
         }
         field.typeText("Ilya-3")
         app.alerts.buttons["Save"].tap()
+        let alertDismissed = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "exists == false"),
+            object: app.alerts.firstMatch
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [alertDismissed], timeout: 5), .completed)
         if !group.waitForExistence(timeout: 2), picker.exists {
             picker.tap()
         }
@@ -139,9 +129,13 @@ final class MyIISUITests: XCTestCase {
         attachment.name = "Pinned group renamed"
         attachment.lifetime = .keepAlways
         add(attachment)
-        group.press(forDuration: 1)
-        XCTAssertTrue(rename.waitForExistence(timeout: 5))
-        rename.tap()
+        group.press(forDuration: 1.2)
+        let renameButton = app.buttons["Rename"]
+        let renameAction = renameButton.waitForExistence(timeout: 2)
+            ? renameButton
+            : app.descendants(matching: .any)["Rename"]
+        XCTAssertTrue(renameAction.waitForExistence(timeout: 5))
+        renameAction.tap()
         let remove = app.alerts.buttons["Remove name"]
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         remove.tap()

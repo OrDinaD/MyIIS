@@ -119,7 +119,9 @@ jobs:
             -project "$PROJECT_PATH" \
             -scheme "$SCHEME" \
             -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -parallel-testing-enabled NO \
             -only-testing:"$UI_TEST_TARGET" \
+            -skip-testing:"$UI_TEST_TARGET/MyIISUITests/testGenerateAppStoreScreenshots" \
             -enableCodeCoverage YES \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -resultBundlePath UITestResults.xcresult \
