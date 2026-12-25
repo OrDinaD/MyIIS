@@ -229,7 +229,6 @@ final class MyIISUITests: XCTestCase {
                 "Authenticated tabs did not appear after demo login"
             )
             dismissSystemAlertsIfNeeded()
-            waitForUIToSettle()
         }
     }
 
@@ -285,7 +284,6 @@ final class MyIISUITests: XCTestCase {
             }
             XCTAssertTrue(serviceLink.waitForExistence(timeout: 5), "Service link '\(identifier)' is missing")
             tap(serviceLink)
-            waitForUIToSettle()
         }
     }
 
@@ -326,7 +324,6 @@ final class MyIISUITests: XCTestCase {
                 app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.08)).tap()
             }
 
-            waitForUIToSettle()
             let servicesRootMarker = element(app, identifier: "serviceLink_gradebook")
             XCTAssertTrue(servicesRootMarker.waitForExistence(timeout: 5), "Services root did not reappear")
         }
@@ -350,8 +347,11 @@ final class MyIISUITests: XCTestCase {
 
     @MainActor
     private func writeScreenshot(_ screenshot: XCUIScreenshot, name: String) {
+        let fallbackDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("screenshots/ru-RU", isDirectory: true)
+            .path
         let outputDirectory = ProcessInfo.processInfo.environment["SHOWCASE_SCREENSHOT_OUTPUT_DIR"]
-            ?? "/Users/vlad/MyIIS/fastlane/screenshots/ru-RU"
+            ?? fallbackDirectory
         let destinationDirectory = URL(fileURLWithPath: outputDirectory, isDirectory: true)
         let destinationURL = destinationDirectory.appendingPathComponent("\(name).png")
 
@@ -384,10 +384,9 @@ final class MyIISUITests: XCTestCase {
 
     @MainActor
     private func dismissSystemAlertsIfNeeded() {
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.0))
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let alerts = springboard.alerts
-        guard alerts.firstMatch.exists else { return }
+        guard alerts.firstMatch.waitForExistence(timeout: 1.0) else { return }
 
         let alert = alerts.firstMatch
         let notNowRu = alert.buttons["Не сейчас"]

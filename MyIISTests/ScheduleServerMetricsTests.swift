@@ -3,8 +3,8 @@
 //  MyIISTests
 //
 
-import XCTest
 @testable import MyIIS
+import XCTest
 
 @MainActor
 final class ScheduleServerMetricsTests: XCTestCase {
@@ -177,7 +177,7 @@ final class ScheduleServerMetricsTests: XCTestCase {
     // MARK: - Backward Compatibility Decoding Test
 
     func testLegacyRecordDecoding() throws {
-        let legacyJSON = """
+        let legacyJSON = Data("""
         [
             {
                 "id": "11111111-2222-3333-4444-555555555555",
@@ -190,7 +190,7 @@ final class ScheduleServerMetricsTests: XCTestCase {
                 "isClassHour": true
             }
         ]
-        """.data(using: .utf8)!
+        """.utf8)
 
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .secondsSince1970

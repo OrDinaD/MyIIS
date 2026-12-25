@@ -79,8 +79,8 @@ extension String {
         while index < endIndex {
             if self[index] == "&" {
                 let searchEnd = self.index(index, offsetBy: 10, limitedBy: endIndex) ?? endIndex
-                if let semicolon = self[index..<searchEnd].firstIndex(of: ";") {
-                    let entity = self[index...semicolon]
+                if let semicolon = self[index ..< searchEnd].firstIndex(of: ";") {
+                    let entity = self[index ... semicolon]
                     switch entity {
                     case "&quot;": result.append("\"")
                     case "&amp;": result.append("&")
@@ -137,7 +137,6 @@ extension LMSService {
         return sections
     }
 
-    // swiftlint:disable:next function_body_length
     private static func parseModules(from source: String, sectionIndex: Int) -> [LMSModule] {
         let activityPattern =
             #"<li[^>]*class="[^"]*activity[^"]*activity-wrapper[^"]*"[^>]*id="module-(\d+)"[^>]*>([\s\S]*?)"#
@@ -190,41 +189,44 @@ extension LMSService {
             )
         }
 
-        if modules.isEmpty {
-            let cardPattern = #"<div[^>]*class="[^"]*activity-item[^"]*"[^>]*data-activityname="([^"]+)"[^>]*>"#
-            let cardMatches = source.matches(pattern: cardPattern)
+        return modules.isEmpty ? parseFallbackModules(from: source, sectionIndex: sectionIndex) : modules
+    }
 
-            for (cardIndex, cardMatch) in cardMatches.enumerated() {
-                let moduleId = (sectionIndex + 1) * 10_000 + cardIndex + 1
-                let start = cardMatch.fullRange.lowerBound
-                let end = cardIndex + 1 < cardMatches.count ? cardMatches[cardIndex + 1].fullRange.lowerBound : source.endIndex
-                let moduleBlock = String(source[start ..< end])
+    private static func parseFallbackModules(from source: String, sectionIndex: Int) -> [LMSModule] {
+        let cardPattern = #"<div[^>]*class="[^"]*activity-item[^"]*"[^>]*data-activityname="([^"]+)"[^>]*>"#
+        let cardMatches = source.matches(pattern: cardPattern)
+        var modules: [LMSModule] = []
 
-                let modName = cardMatch.groups[safe: 0]?
-                    .decodingHTMLEntities()
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    ?? "Элемент \(moduleId)"
+        for (cardIndex, cardMatch) in cardMatches.enumerated() {
+            let moduleId = (sectionIndex + 1) * 10_000 + cardIndex + 1
+            let start = cardMatch.fullRange.lowerBound
+            let end = cardIndex + 1 < cardMatches.count ? cardMatches[cardIndex + 1].fullRange.lowerBound : source.endIndex
+            let moduleBlock = String(source[start ..< end])
 
-                let modTypeStr = moduleBlock.captureGroup(at: 1, pattern: #"modtype_([^"\s]+)"#) ?? "unknown"
-                let type = LMSModule.LMSModuleType(rawValue: modTypeStr) ?? .unknown
+            let modName = cardMatch.groups[safe: 0]?
+                .decodingHTMLEntities()
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                ?? "Элемент \(moduleId)"
 
-                let modHref =
-                    moduleBlock.captureGroup(at: 1, pattern: #"<a[^>]*class="[^"]*aalink[^"]*"[^>]*href="([^"]+)""#)
-                    ?? moduleBlock.captureGroup(at: 1, pattern: #"href="([^"]+)""#)
-                let modUrl = modHref
-                    .flatMap { NetworkSecurityPolicy.secureURL($0) }
+            let modTypeStr = moduleBlock.captureGroup(at: 1, pattern: #"modtype_([^"\s]+)"#) ?? "unknown"
+            let type = LMSModule.LMSModuleType(rawValue: modTypeStr) ?? .unknown
 
-                modules.append(
-                    LMSModule(
-                        id: moduleId,
-                        name: modName,
-                        description: nil,
-                        type: type,
-                        url: modUrl,
-                        indent: 0
-                    )
+            let modHref =
+                moduleBlock.captureGroup(at: 1, pattern: #"<a[^>]*class="[^"]*aalink[^"]*"[^>]*href="([^"]+)""#)
+                ?? moduleBlock.captureGroup(at: 1, pattern: #"href="([^"]+)""#)
+            let modUrl = modHref
+                .flatMap { NetworkSecurityPolicy.secureURL($0) }
+
+            modules.append(
+                LMSModule(
+                    id: moduleId,
+                    name: modName,
+                    description: nil,
+                    type: type,
+                    url: modUrl,
+                    indent: 0
                 )
-            }
+            )
         }
 
         return modules

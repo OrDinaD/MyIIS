@@ -57,10 +57,10 @@ public final class FreeAuditoriesService: Sendable {
             endpoint: "auditories/free",
             durationMs: durationMs,
             httpStatusCode: statusCode,
-            isSuccess: (200...299).contains(statusCode)
+            isSuccess: (200 ... 299).contains(statusCode)
         )
 
-        guard (200...299).contains(statusCode) else {
+        guard (200 ... 299).contains(statusCode) else {
             throw URLError(.badServerResponse)
         }
 

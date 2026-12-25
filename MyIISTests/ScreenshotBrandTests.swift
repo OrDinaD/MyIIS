@@ -15,7 +15,7 @@ final class ScreenshotBrandTests: XCTestCase {
             "iPhone16,1", // 15 Pro
             "iPhone16,2", // 15 Pro Max
             "iPhone17,3", // 16
-            "iPhone17,4"  // 16 Plus
+            "iPhone17,4" // 16 Plus
         ]
 
         for id in identifiers {
@@ -36,7 +36,7 @@ final class ScreenshotBrandTests: XCTestCase {
             "iPhone17,2", // 16 Pro Max
             "iPhone18,1", // 17 Pro
             "iPhone18,2", // 17 Pro Max
-            "iPhone18,3"  // 17
+            "iPhone18,3" // 17
         ]
 
         for id in identifiers {

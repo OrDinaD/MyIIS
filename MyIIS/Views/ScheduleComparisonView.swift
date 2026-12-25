@@ -6,6 +6,15 @@ enum ScheduleComparisonCopy {
     }
 }
 
+enum ScheduleSwipe {
+    static func offset(for translation: CGSize, direction: LayoutDirection) -> Int? {
+        guard abs(translation.width) >= 55,
+              abs(translation.width) > abs(translation.height) * 1.5 else { return nil }
+        let offset = translation.width < 0 ? 1 : -1
+        return direction == .rightToLeft ? -offset : offset
+    }
+}
+
 @MainActor
 struct ScheduleComparisonView: View {
     let source: ScheduleServiceViewModel
@@ -15,6 +24,7 @@ struct ScheduleComparisonView: View {
     @State private var selectedLesson: DisciplineSchedule?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.layoutDirection) private var layoutDirection
     @ScaledMetric(relativeTo: .body) private var cellHeight = 112
 
     init(source: ScheduleServiceViewModel) {
@@ -32,7 +42,11 @@ struct ScheduleComparisonView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                dateNavigation.padding(.horizontal, 12).padding(.bottom, 12)
+                dateNavigation
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 12)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(daySwipe)
                 GeometryReader { geometry in
                     let width = dynamicTypeSize.isAccessibilitySize
                         ? max(geometry.size.width, 600) : geometry.size.width
@@ -45,7 +59,11 @@ struct ScheduleComparisonView: View {
                                 groupControl(1).frame(width: columnWidth)
                             }
                             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-                            if model.rows.isEmpty {
+                            if model.days[0].first?.date != Calendar.current.startOfDay(for: model.startDate) {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 32)
+                            } else if model.rows.isEmpty {
                                 HStack(alignment: .top, spacing: 12) {
                                     emptyDay(0)
                                     emptyDay(1)
@@ -80,6 +98,8 @@ struct ScheduleComparisonView: View {
                         .frame(width: width)
                     }
                     .id(model.startDate)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(daySwipe, including: dynamicTypeSize.isAccessibilitySize ? .none : .all)
                 }
             }
             .background(Color(uiColor: .systemGroupedBackground))
@@ -127,6 +147,16 @@ struct ScheduleComparisonView: View {
                 await model.rebuild()
             }
         }
+    }
+
+    private var daySwipe: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                guard let offset = ScheduleSwipe.offset(for: value.translation, direction: layoutDirection) else {
+                    return
+                }
+                shift(offset)
+            }
     }
 
     private var dateNavigation: some View {
@@ -277,7 +307,7 @@ struct ScheduleComparisonView: View {
                         : ScheduleComparisonCopy.text("gap")
                 )
             } else {
-                ForEach(0..<row.capacity, id: \.self) { index in
+                ForEach(0 ..< row.capacity, id: \.self) { index in
                     if row.lessons[side].indices.contains(index) {
                         lessonButton(row.lessons[side][index])
                             .frame(height: cellHeight)

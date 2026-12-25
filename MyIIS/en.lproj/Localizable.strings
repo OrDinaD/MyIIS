@@ -51,8 +51,17 @@
 "about_academic_notifications_denied_message" = "Allow notifications for IIS in iOS Settings to receive messages about new grades.";
 "about_academic_notifications_denied_title" = "Notifications are off";
 "about_academic_notifications_hint" = "Turns local notifications for academic data changes on or off.";
-"about_academic_notifications_subtitle" = "Check the gradebook and rating when the app opens and sometimes in the background.";
-"about_academic_notifications_title" = "New grades";
+"about_academic_notifications_subtitle" = "Check grades, absences, and certificates when you open the app and periodically in the background.";
+"about_academic_notifications_title" = "Academic notifications";
+"performance_checkpoint_delta_format" = "Vs. previous checkpoint %@";
+"performance_checkpoint_absences_format" = "Absences %lld h";
+"performance_checkpoint_hours_format" = "%lld h";
+"performance_checkpoint_lab_count_format" = "Labs: %@";
+"schedule_teacher_photo" = "Teacher photo";
+"attendance_notification_hours_added" = "%lld h added";
+"attendance_notification_certificates_count" = "New certificates: %lld";
+"attendance_notification_hours_title" = "New absence hours";
+"attendance_notification_certificate_title" = "New absence certificate";
 "about_app_icon_accessibility_hint" = "Changes the app icon to the selected option.";
 "about_app_icon_error_message" = "Could not change the app icon.";
 "about_app_language_hint" = "Opens MyIIS settings, where you can choose the app language.";
@@ -67,6 +76,8 @@
 "about_section_language" = "Language";
 "about_section_links" = "Links";
 "about_section_notifications" = "Notifications";
+"schedule_notify_changes_title" = "Schedule changes";
+"schedule_notify_changes_subtitle" = "Rescheduled classes, room changes, and exam schedule updates";
 "about_section_support" = "Support";
 "about_section_version" = "Version";
 "about_support_accessibility_hint" = "Open development support window";
@@ -76,8 +87,6 @@
 "about_terms" = "Terms and Conditions";
 "about_title" = "About App";
 "activities_brsm" = "BRSM";
-"schedule_notify_changes_title" = "Schedule changes";
-"schedule_notify_changes_subtitle" = "Rescheduled classes, room changes, and exam schedule updates";
 "activities_brsm_subtitle" = "BRSM membership.";
 "activities_checking_status" = "Checking status...";
 "activities_empty" = "No activities";

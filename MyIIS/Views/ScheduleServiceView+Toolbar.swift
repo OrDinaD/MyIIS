@@ -10,6 +10,12 @@ extension ScheduleServiceView {
         return viewModel.displayedGroupNumber == accountGroup
     }
 
+    var scheduleNavigationTitle: String {
+        viewModel.mode == .teacher
+            ? NSLocalizedString("services_schedule_title", comment: "")
+            : viewModel.scheduleHeaderTitle
+    }
+
     @ToolbarContentBuilder
     var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .principal) {
@@ -17,17 +23,24 @@ extension ScheduleServiceView {
                 isPinnedPickerPresented = true
             } label: {
                 HStack(spacing: 4) {
-                    Text(viewModel.scheduleToolbarTitle)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .layoutPriority(-1)
-                    Image(systemName: "chevron.down").font(.caption2)
+                    if viewModel.mode == .teacher {
+                        Image(systemName: "calendar")
+                    } else {
+                        Text(viewModel.scheduleToolbarTitle)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                        .fixedSize()
                 }
                 .font(.headline)
-                .frame(maxWidth: 160)
-                .clipped()
             }
-            .accessibilityLabel(viewModel.scheduleHeaderTitle)
+            .accessibilityLabel(
+                viewModel.mode == .teacher
+                    ? NSLocalizedString("schedule_pinned_header", comment: "")
+                    : viewModel.scheduleHeaderTitle
+            )
             .accessibilityIdentifier("schedulePinnedPicker")
             .popover(isPresented: $isPinnedPickerPresented) {
                 PinnedSchedulePicker(viewModel: viewModel) {
@@ -192,14 +205,15 @@ extension ScheduleServiceView {
         id: 1, urlId: "preview", fio: nil
     )
     model.selectedEmployee = employee
+    let view = ScheduleServiceView(viewModel: model)
     return NavigationStack {
         ScrollView {
             ScheduleTeacherHeader(employee: employee)
                 .padding()
         }
-        .navigationTitle(model.scheduleHeaderTitle)
+        .navigationTitle(view.scheduleNavigationTitle)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ScheduleServiceView(viewModel: model).toolbarContent }
+        .toolbar { view.toolbarContent }
     }
 }
 

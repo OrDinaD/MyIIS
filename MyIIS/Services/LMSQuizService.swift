@@ -223,13 +223,9 @@ private extension LMSQuizService {
         return LMSQuizForm(actionURL: action, method: method, fields: fields)
     }
 
-    // swiftlint:disable:next function_body_length
     private func parseAttemptPage(html: String, finalURL: URL) throws -> LMSQuizAttemptPage {
-        guard let formBlock = html.captureGroup(at: 1, pattern: #"(<form[^>]*id=\"responseform\"[\s\S]*?</form>)"#) else {
-            throw LMSQuizError.missingAttemptData
-        }
-
-        guard let actionURL = formBlock.captureGroup(at: 1, pattern: #"action=\"([^\"]+)\""#).flatMap(self.absoluteURL) else {
+        guard let formBlock = html.captureGroup(at: 1, pattern: #"(<form[^>]*id=\"responseform\"[\s\S]*?</form>)"#),
+              let actionURL = formBlock.captureGroup(at: 1, pattern: #"action=\"([^\"]+)\""#).flatMap(self.absoluteURL) else {
             throw LMSQuizError.missingAttemptData
         }
 
@@ -247,40 +243,13 @@ private extension LMSQuizService {
         let timerRemainingSeconds = html.captureGroup(
             at: 1,
             pattern: #"M\.mod_quiz\.timer\.init\(Y,\s*(\d+)\s*,\s*(?:true|false)\s*\)"#
-        ).flatMap { value in
-            Int(value)
-        }
+        ).flatMap(Int.init)
 
         let questionMatches = formBlock.matches(pattern: #"<div id=\"question-[^\"]+\" class=\"que [^\"]+\">[\s\S]*?</div></div></div>"#)
-
-        let questions = questionMatches.compactMap { match in
-            parseQuestionBlock(match.fullText)
-        }
-
-        let navMatches = html.matches(pattern: #"<a class=\"qnbutton ([^\"]*)\" id=\"quiznavbutton(\d+)\"[^>]*title=\"([^\"]+)\"[^>]*href=\"([^\"]*)\""#)
-        let navigation = navMatches.compactMap { match -> LMSQuizNavigationItem? in
-            guard let idText = match.groups[safe: 1],
-                  let id = Int(idText),
-                  let title = match.groups[safe: 2],
-                  let href = match.groups[safe: 3] else {
-                return nil
-            }
-            let isCurrent = (match.groups[safe: 0] ?? "").contains("thispage")
-            let state = title.components(separatedBy: "-").dropFirst().joined(separator: "-").trimmingCharacters(in: .whitespacesAndNewlines)
-            let url = href == "#" ? nil : self.absoluteURL(href)
-            return LMSQuizNavigationItem(
-                id: id,
-                pageIndex: id - 1,
-                label: "\(id)",
-                state: state,
-                isCurrent: isCurrent,
-                url: url
-            )
-        }
-
+        let questions = questionMatches.compactMap { parseQuestionBlock($0.fullText) }
+        let navigation = parseQuizNavigation(from: html)
         let endAttemptURL = html.captureGroup(at: 1, pattern: #"<a class=\"endtestlink[^\"]*\" href=\"([^\"]+)\""#)
             .flatMap(self.absoluteURL)
-
         let cmid = URLComponents(url: actionURL, resolvingAgainstBaseURL: false)?
             .queryItems?
             .first(where: { $0.name == "cmid" })?
@@ -304,6 +273,29 @@ private extension LMSQuizService {
             endAttemptURL: endAttemptURL,
             timerRemainingSeconds: timerRemainingSeconds
         )
+    }
+
+    private func parseQuizNavigation(from html: String) -> [LMSQuizNavigationItem] {
+        let navMatches = html.matches(pattern: #"<a class=\"qnbutton ([^\"]*)\" id=\"quiznavbutton(\d+)\"[^>]*title=\"([^\"]+)\"[^>]*href=\"([^\"]*)\""#)
+        return navMatches.compactMap { match -> LMSQuizNavigationItem? in
+            guard let idText = match.groups[safe: 1],
+                  let id = Int(idText),
+                  let title = match.groups[safe: 2],
+                  let href = match.groups[safe: 3] else {
+                return nil
+            }
+            let isCurrent = (match.groups[safe: 0] ?? "").contains("thispage")
+            let state = title.components(separatedBy: "-").dropFirst().joined(separator: "-").trimmingCharacters(in: .whitespacesAndNewlines)
+            let url = href == "#" ? nil : self.absoluteURL(href)
+            return LMSQuizNavigationItem(
+                id: id,
+                pageIndex: id - 1,
+                label: "\(id)",
+                state: state,
+                isCurrent: isCurrent,
+                url: url
+            )
+        }
     }
 
     private func parseQuestionBlock(_ block: String) -> LMSQuizQuestion? {
@@ -359,61 +351,23 @@ private extension LMSQuizService {
         )
     }
 
-    // swiftlint:disable:next function_body_length
     private func parseSummaryPage(html: String, finalURL: URL) throws -> LMSQuizSummaryPage {
         let title = html.captureGroup(at: 1, pattern: #"<h2>(.*?)</h2>"#)?.strippingHTML().trimmedNilIfEmpty ?? "Сводка теста"
         let courseTitle = html.captureGroup(at: 1, pattern: #"<h1>(.*?)</h1>"#)?
             .strippingHTML()
             .trimmedNilIfEmpty
-
-        let summaryPattern =
-            #"<tr class=\"quizsummary(\d+) [^\"]*\">[\s\S]*?<a href=\"([^\"]+)\"[^>]*>(\d+)</a>"#
-            + #"[\s\S]*?<td class=\"cell c1 lastcol\"[^>]*>(.*?)</td>"#
-        let statusMatches = html.matches(pattern: summaryPattern)
-        let statusItems = statusMatches.compactMap { match -> LMSQuizSummaryItem? in
-            guard let idText = match.groups[safe: 0],
-                  let id = Int(idText),
-                  let href = match.groups[safe: 1],
-                  let questionNumberText = match.groups[safe: 2],
-                  let questionNumber = Int(questionNumberText),
-                  let statusRaw = match.groups[safe: 3] else {
-                return nil
-            }
-            return LMSQuizSummaryItem(
-                id: id,
-                questionNumber: questionNumber,
-                status: statusRaw.strippingHTML().trimmedNilIfEmpty ?? "-",
-                url: self.absoluteURL(href)
-            )
-        }
+        let statusItems = parseSummaryStatusItems(from: html)
 
         let finishFormPattern =
             #"(<form method=\"post\" action=\"https://lms\.bsuir\.by/mod/quiz/processattempt\.php\""#
             + #" id=\"frm-finishattempt\">[\s\S]*?</form>)"#
-        let finishFormBlock = html.captureGroup(at: 1, pattern: finishFormPattern)
-        let finishForm: LMSQuizForm?
-        if let finishFormBlock,
-           let finishAction = finishFormBlock.captureGroup(at: 1, pattern: #"action=\"([^\"]+)\""#).flatMap(self.absoluteURL) {
-            finishForm = LMSQuizForm(actionURL: finishAction, method: "POST", fields: parseInputFields(in: finishFormBlock))
-        } else {
-            finishForm = nil
-        }
-
-        let returnFormBlock = html.captureGroup(at: 1, pattern: #"(<form method=\"post\" action=\"https://lms\.bsuir\.by/mod/quiz/attempt\.php\"[\s\S]*?</form>)"#)
-        let returnForm: LMSQuizForm?
-        if let returnFormBlock,
-           let returnAction = returnFormBlock.captureGroup(at: 1, pattern: #"action=\"([^\"]+)\""#).flatMap(self.absoluteURL) {
-            returnForm = LMSQuizForm(actionURL: returnAction, method: "POST", fields: parseInputFields(in: returnFormBlock))
-        } else {
-            returnForm = nil
-        }
+        let finishForm = extractPostForm(from: html, pattern: finishFormPattern)
+        let returnFormPattern = #"(<form method=\"post\" action=\"https://lms\.bsuir\.by/mod/quiz/attempt\.php\"[\s\S]*?</form>)"#
+        let returnForm = extractPostForm(from: html, pattern: returnFormPattern)
 
         let attemptId = (finishForm?.fields["attempt"] ?? returnForm?.fields["attempt"]).flatMap(Int.init) ??
             URLComponents(url: finalURL, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "attempt" })?.value.flatMap(Int.init) ?? 0
-
-        let cmid = (finishForm?.fields["cmid"] ?? returnForm?.fields["cmid"])
-            .flatMap(Int.init)
-
+        let cmid = (finishForm?.fields["cmid"] ?? returnForm?.fields["cmid"]).flatMap(Int.init)
         let deadlineText = html.captureGroup(
             at: 1,
             pattern: #"<div class=\"submitbtns mdl-align\">\s*(.*?)\s*<div class=\"controls\">"#
@@ -431,6 +385,36 @@ private extension LMSQuizService {
             returnForm: returnForm,
             deadlineText: deadlineText
         )
+    }
+
+    private func parseSummaryStatusItems(from html: String) -> [LMSQuizSummaryItem] {
+        let summaryPattern =
+            #"<tr class=\"quizsummary(\d+) [^\"]*\">[\s\S]*?<a href=\"([^\"]+)\"[^>]*>(\d+)</a>"#
+            + #"[\s\S]*?<td class=\"cell c1 lastcol\"[^>]*>(.*?)</td>"#
+        return html.matches(pattern: summaryPattern).compactMap { match -> LMSQuizSummaryItem? in
+            guard let idText = match.groups[safe: 0],
+                  let id = Int(idText),
+                  let href = match.groups[safe: 1],
+                  let questionNumberText = match.groups[safe: 2],
+                  let questionNumber = Int(questionNumberText),
+                  let statusRaw = match.groups[safe: 3] else {
+                return nil
+            }
+            return LMSQuizSummaryItem(
+                id: id,
+                questionNumber: questionNumber,
+                status: statusRaw.strippingHTML().trimmedNilIfEmpty ?? "-",
+                url: self.absoluteURL(href)
+            )
+        }
+    }
+
+    private func extractPostForm(from html: String, pattern: String) -> LMSQuizForm? {
+        guard let block = html.captureGroup(at: 1, pattern: pattern),
+              let action = block.captureGroup(at: 1, pattern: #"action=\"([^\"]+)\""#).flatMap(self.absoluteURL) else {
+            return nil
+        }
+        return LMSQuizForm(actionURL: action, method: "POST", fields: parseInputFields(in: block))
     }
 
     private func loadHTML(url: URL) async throws -> String {

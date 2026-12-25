@@ -241,8 +241,8 @@ public struct LiveBenchmarkResult: Sendable {
     }
 
     public var speedupFactor: Double? {
-        guard let g = gatewayDurationMs, let o = officialDurationMs, g > 0 else { return nil }
-        return Double(o) / Double(g)
+        guard let gateway = gatewayDurationMs, let official = officialDurationMs, gateway > 0 else { return nil }
+        return Double(official) / Double(gateway)
     }
 }
 
@@ -462,8 +462,8 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
     }
 
     public var lastComparisonSummary: String? {
-        if let last = lastBenchmarkResult, let g = last.gatewayDurationMs, let o = last.officialDurationMs {
-            return "\(g) мс vs \(o) мс"
+        if let last = lastBenchmarkResult, let gatewayMs = last.gatewayDurationMs, let officialMs = last.officialDurationMs {
+            return "\(gatewayMs) мс vs \(officialMs) мс"
         }
         if let gAvg = averageDuration(for: "gateway"), let oAvg = averageDuration(for: "official") {
             return "\(Int(gAvg)) мс vs \(Int(oAvg)) мс"
@@ -519,7 +519,7 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
             let duration = Int(Date().timeIntervalSince(start) * 1000)
             let httpResponse = response as? HTTPURLResponse
             let statusCode = httpResponse?.statusCode ?? 200
-            let isSuccess = (200...299).contains(statusCode)
+            let isSuccess = (200 ... 299).contains(statusCode)
 
             track(
                 server: server,
@@ -554,6 +554,17 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
 
     /// Генерирует исчерпывающий текстовый диагностический отчет для отправки разработчику.
     public func generateDetailedReport() -> String {
+        var lines: [String] = []
+        appendReportHeader(to: &lines)
+        appendServerSummaries(to: &lines)
+        appendNetworkAnalysis(to: &lines)
+        appendBottleneckAnalysis(to: &lines)
+        appendRecentRecords(to: &lines)
+        lines.append("==================================================")
+        return lines.joined(separator: "\n")
+    }
+
+    private func appendReportHeader(to lines: inout [String]) {
         let dateFormatter = DateFormatter()
         dateFormatter.locale = Locale(identifier: "ru_RU")
         dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
@@ -567,81 +578,66 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
         let systemVersion = "macOS"
         #endif
 
-        var lines: [String] = []
         lines.append("==================================================")
         lines.append("📊 ДИАГНОСТИЧЕСКИЙ ОТЧЕТ СЕТИ MYIIS")
         lines.append("==================================================")
         lines.append("⏱ Дата формирования: \(timestampStr) (\(TimeZone.current.identifier))")
         lines.append("📱 Устройство: \(deviceModel) (\(systemHardwareIdentifier())) | \(systemVersion)")
         lines.append("🌐 Текущая сеть: \(currentNetwork.connectionType)")
-        lines.append("🛡 VPN статус: \(currentNetwork.isVPNActive ? "АКТИВЕН (\(currentNetwork.vpnInterfaceName ?? "utun"))" : "Не активен")")
-        lines.append("📶 Режим данных: \(currentNetwork.isConstrained ? "Low Data Mode (Экономия)" : "Стандартный") | Лимитная: \(currentNetwork.isExpensive ? "Да" : "Нет")")
+        let vpnText = currentNetwork.isVPNActive ? "АКТИВЕН (\(currentNetwork.vpnInterfaceName ?? "utun"))" : "Не активен"
+        lines.append("🛡 VPN статус: \(vpnText)")
+        let dataMode = currentNetwork.isConstrained ? "Low Data Mode (Экономия)" : "Стандартный"
+        let expensiveText = currentNetwork.isExpensive ? "Да" : "Нет"
+        lines.append("📶 Режим данных: \(dataMode) | Лимитная: \(expensiveText)")
         if !currentNetwork.activeInterfaces.isEmpty {
             lines.append("🔌 Интерфейсы: \(currentNetwork.activeInterfaces.joined(separator: ", "))")
         }
         lines.append("⚙️ Активный сервер в настройках: \(ScheduleServerConfiguration.selectedServer.shortTitle)")
         lines.append("")
+    }
 
+    private func appendServerSummaries(to lines: inout [String]) {
         lines.append("--------------------------------------------------")
         lines.append("⚡️ СВОДКА И СРАВНЕНИЕ СЕРВЕРОВ")
         lines.append("--------------------------------------------------")
-
-        let gCount = totalRequests(for: "gateway")
-        let gSuccess = successRate(for: "gateway")
-        let gAvg = averageDuration(for: "gateway")
-        let gMin = minDuration(for: "gateway")
-        let gMax = maxDuration(for: "gateway")
-        let gClass = classHoursAverageDuration(for: "gateway")
-        let gOff = offHoursAverageDuration(for: "gateway")
-        let gBytes = averageResponseBytes(for: "gateway")
-
-        lines.append("🔹 Шлюз MyIIS (bsuir.ordinad.xyz):")
-        lines.append("  • Всего запросов: \(gCount) | Успешно: \(String(format: "%.1f%%", gSuccess))")
-        if let gAvg {
-            lines.append("  • Задержка: ср. \(Int(gAvg)) мс (мин: \(gMin ?? 0) мс, макс: \(gMax ?? 0) мс)")
-            if let gClass { lines.append("  • В часы пар (08:00-19:30): \(Int(gClass)) мс") }
-            if let gOff { lines.append("  • Вне пар: \(Int(gOff)) мс") }
-        } else {
-            lines.append("  • Нет данных о задержке")
-        }
-        if let gBytes {
-            lines.append("  • Средний размер ответа: \(formatBytesHelper(gBytes))")
-        }
-
-        let oCount = totalRequests(for: "official")
-        let oSuccess = successRate(for: "official")
-        let oAvg = averageDuration(for: "official")
-        let oMin = minDuration(for: "official")
-        let oMax = maxDuration(for: "official")
-        let oClass = classHoursAverageDuration(for: "official")
-        let oOff = offHoursAverageDuration(for: "official")
-        let oBytes = averageResponseBytes(for: "official")
-
+        appendServerSummary(title: "🔹 Шлюз MyIIS (bsuir.ordinad.xyz):", server: "gateway", to: &lines)
         lines.append("")
-        lines.append("🔸 Официальный БГУИР (iis.bsuir.by):")
-        lines.append("  • Всего запросов: \(oCount) | Успешно: \(String(format: "%.1f%%", oSuccess))")
-        if let oAvg {
-            lines.append("  • Задержка: ср. \(Int(oAvg)) мс (мин: \(oMin ?? 0) мс, макс: \(oMax ?? 0) мс)")
-            if let oClass { lines.append("  • В часы пар (08:00-19:30): \(Int(oClass)) мс") }
-            if let oOff { lines.append("  • Вне пар: \(Int(oOff)) мс") }
-        } else {
-            lines.append("  • Нет данных о задержке")
-        }
-        if let oBytes {
-            lines.append("  • Средний размер ответа: \(formatBytesHelper(oBytes))")
-        }
-
+        appendServerSummary(title: "🔸 Официальный БГУИР (iis.bsuir.by):", server: "official", to: &lines)
         if let speedup = speedupComparison {
             lines.append("")
             lines.append("🚀 Вывод: \(speedup)")
         }
-
         lines.append("")
+    }
+
+    private func appendServerSummary(title: String, server: String, to lines: inout [String]) {
+        let count = totalRequests(for: server)
+        let success = successRate(for: server)
+        lines.append(title)
+        lines.append("  • Всего запросов: \(count) | Успешно: \(String(format: "%.1f%%", success))")
+        if let avg = averageDuration(for: server) {
+            let minMs = minDuration(for: server) ?? 0
+            let maxMs = maxDuration(for: server) ?? 0
+            lines.append("  • Задержка: ср. \(Int(avg)) мс (мин: \(minMs) мс, макс: \(maxMs) мс)")
+            if let classAvg = classHoursAverageDuration(for: server) {
+                lines.append("  • В часы пар (08:00-19:30): \(Int(classAvg)) мс")
+            }
+            if let offAvg = offHoursAverageDuration(for: server) {
+                lines.append("  • Вне пар: \(Int(offAvg)) мс")
+            }
+        } else {
+            lines.append("  • Нет данных о задержке")
+        }
+        if let bytes = averageResponseBytes(for: server) {
+            lines.append("  • Средний размер ответа: \(formatBytesHelper(bytes))")
+        }
+    }
+
+    private func appendNetworkAnalysis(to lines: inout [String]) {
         lines.append("--------------------------------------------------")
         lines.append("📶 АНАЛИЗ ПО СЕТЯМ И VPN")
         lines.append("--------------------------------------------------")
 
-        // Сравнение Wi-Fi
         if let gWifi = averageDuration(for: "gateway", connectionType: "Wi-Fi"),
            let oWifi = averageDuration(for: "official", connectionType: "Wi-Fi") {
             lines.append("• Wi-Fi: Шлюз \(Int(gWifi)) мс vs БГУИР \(Int(oWifi)) мс")
@@ -649,7 +645,6 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
             lines.append("• Wi-Fi: Шлюз \(Int(gWifi)) мс")
         }
 
-        // Сравнение сотовой связи
         if let gCell = averageDuration(for: "gateway", connectionType: "Сотовая"),
            let oCell = averageDuration(for: "official", connectionType: "Сотовая") {
             lines.append("• Сотовая связь: Шлюз \(Int(gCell)) мс vs БГУИР \(Int(oCell)) мс")
@@ -657,7 +652,6 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
             lines.append("• Сотовая связь: Шлюз \(Int(gCell)) мс")
         }
 
-        // Сравнение VPN
         let gVPN = averageDuration(for: "gateway", isVPN: true)
         let gNoVPN = averageDuration(for: "gateway", isVPN: false)
         if let gVPN, let gNoVPN {
@@ -671,14 +665,16 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
         if let oVPN, let oNoVPN {
             lines.append("• БГУИР с VPN (\(Int(oVPN)) мс) vs без VPN (\(Int(oNoVPN)) мс)")
         }
-
         lines.append("")
+    }
+
+    private func appendBottleneckAnalysis(to lines: inout [String]) {
         lines.append("--------------------------------------------------")
         lines.append("🔍 АНАЛИЗ УЗКИХ МЕСТ (BOTTLENECK ANALYSIS)")
         lines.append("--------------------------------------------------")
         var insights: [String] = []
 
-        if let gAvg, let oAvg {
+        if let gAvg = averageDuration(for: "gateway"), let oAvg = averageDuration(for: "official") {
             if gAvg < oAvg {
                 let diff = Int(oAvg - gAvg)
                 let factor = oAvg / gAvg
@@ -688,14 +684,18 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
             }
         }
 
-        if let gBytes, let oBytes, oBytes > 0 {
+        if let gBytes = averageResponseBytes(for: "gateway"),
+           let oBytes = averageResponseBytes(for: "official"),
+           oBytes > 0 {
             let compressionRatio = Double(oBytes) / Double(max(gBytes, 1))
             if compressionRatio > 1.3 {
-                insights.append("2. [Сжатие и трафик] Шлюз снижает сетевой трафик в \(String(format: "%.1f×", compressionRatio)) благодаря Brotli (br) сжатию и фильтрации лишних полей.")
+                let ratioText = String(format: "%.1f×", compressionRatio)
+                insights.append("2. [Сжатие и трафик] Шлюз снижает сетевой трафик в \(ratioText) благодаря Brotli (br) сжатию и фильтрации лишних полей.")
             }
         }
 
-        if let gVPN, let gNoVPN {
+        if let gVPN = averageDuration(for: "gateway", isVPN: true),
+           let gNoVPN = averageDuration(for: "gateway", isVPN: false) {
             let vpnDiff = Int(gVPN - gNoVPN)
             if vpnDiff > 100 {
                 insights.append("3. [Влияние VPN] VPN увеличивает сетевую задержку шлюза на ~\(vpnDiff) мс.")
@@ -706,7 +706,8 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
 
         let failedGateway = records.filter { $0.server == "gateway" && !$0.isSuccess }
         if !failedGateway.isEmpty {
-            insights.append("4. [Ошибки шлюза] Зафиксировано \(failedGateway.count) сбоев шлюза (последняя: \(failedGateway.first?.errorMessage ?? "нет детализации")).")
+            let lastError = failedGateway.first?.errorMessage ?? "нет детализации"
+            insights.append("4. [Ошибки шлюза] Зафиксировано \(failedGateway.count) сбоев шлюза (последняя: \(lastError)).")
         } else {
             insights.append("4. [Надежность шлюза] 100% запросов к шлюзу завершились успешно.")
         }
@@ -714,12 +715,12 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
         if insights.isEmpty {
             lines.append("• Недостаточно замеров для автоматического анализа узких мест.")
         } else {
-            for insight in insights {
-                lines.append(insight)
-            }
+            lines.append(contentsOf: insights)
         }
-
         lines.append("")
+    }
+
+    private func appendRecentRecords(to lines: inout [String]) {
         lines.append("--------------------------------------------------")
         lines.append("📜 ИСТОРИЯ ПОСЛЕДНИХ ЗАПРОСОВ (до 50)")
         lines.append("--------------------------------------------------")
@@ -731,28 +732,26 @@ public final class ScheduleServerMetricsTracker: ObservableObject {
         let recent = records.prefix(50)
         if recent.isEmpty {
             lines.append("• Нет записанных замеров.")
-        } else {
-            for (idx, r) in recent.enumerated() {
-                let sName = r.server == "gateway" ? "Шлюз" : "БГУИР"
-                let icon = r.isSuccess ? "✅" : "❌"
-                let sizeStr = r.formattedResponseSize ?? "—"
-                let encStr = r.contentEncoding ?? "none"
-                let vpnStr = r.isVPN ? "VPN" : "No-VPN"
-
-                lines.append("[\(timeFmt.string(from: r.timestamp))] #\(idx + 1) \(icon) \(sName) | \(r.endpoint)")
-                lines.append("  ├─ Статус: HTTP \(r.httpStatusCode) | Задержка: \(r.durationMs) мс | Размер: \(sizeStr) | Сжатие: \(encStr)")
-                lines.append("  ├─ Сеть: \(r.connectionType) (\(vpnStr)) | Пары: \(r.isClassHour ? "Да" : "Нет")")
-                if let err = r.errorMessage {
-                    lines.append("  ├─ Ошибка: \(err)")
-                }
-                if let url = r.fullURL {
-                    lines.append("  └─ URL: \(url)")
-                }
-            }
+            return
         }
 
-        lines.append("==================================================")
-        return lines.joined(separator: "\n")
+        for (idx, record) in recent.enumerated() {
+            let serverName = record.server == "gateway" ? "Шлюз" : "БГУИР"
+            let icon = record.isSuccess ? "✅" : "❌"
+            let sizeStr = record.formattedResponseSize ?? "—"
+            let encStr = record.contentEncoding ?? "none"
+            let vpnStr = record.isVPN ? "VPN" : "No-VPN"
+
+            lines.append("[\(timeFmt.string(from: record.timestamp))] #\(idx + 1) \(icon) \(serverName) | \(record.endpoint)")
+            lines.append("  ├─ Статус: HTTP \(record.httpStatusCode) | Задержка: \(record.durationMs) мс | Размер: \(sizeStr) | Сжатие: \(encStr)")
+            lines.append("  ├─ Сеть: \(record.connectionType) (\(vpnStr)) | Пары: \(record.isClassHour ? "Да" : "Нет")")
+            if let err = record.errorMessage {
+                lines.append("  ├─ Ошибка: \(err)")
+            }
+            if let url = record.fullURL {
+                lines.append("  └─ URL: \(url)")
+            }
+        }
     }
 
     private func systemHardwareIdentifier() -> String {

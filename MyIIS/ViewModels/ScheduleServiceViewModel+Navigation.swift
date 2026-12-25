@@ -16,19 +16,7 @@ extension ScheduleServiceViewModel {
             }?.urlId
         }
         guard let urlId = targetURLID, !urlId.isEmpty else { return }
-        let mapped = ScheduleEmployeeDirectoryEntry(
-            firstName: teacher.firstName,
-            lastName: teacher.lastName,
-            middleName: teacher.middleName,
-            degree: teacher.degree,
-            rank: teacher.rank,
-            photoLink: teacher.photoLink,
-            calendarId: teacher.calendarId,
-            id: teacher.id,
-            urlId: urlId,
-            fio: teacher.fullName
-        )
-        await loadEmployee(mapped)
+        await loadEmployee(ScheduleEmployeeDirectoryEntry(scheduleEmployee: teacher, urlId: urlId))
     }
 
     func openGroupSchedule(_ groupName: String) async {

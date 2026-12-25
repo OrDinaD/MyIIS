@@ -20,15 +20,18 @@ extension APIService {
     }
 
     /// Неуважительные пропуски за весь период обучения.
-    func getDisrespectfulOmissions() async throws -> [DisrespectfulOmission] {
+    func getDisrespectfulOmissions(allowsOfflineFallback: Bool = true) async throws -> [DisrespectfulOmission] {
         if APIService.isDemoMode { return [] }
-        let request = URLRequest(url: baseURL.appendingPathComponent("disrespectful-omissions-by-student"))
+        let request = URLRequest(
+            url: baseURL.appendingPathComponent("disrespectful-omissions-by-student"),
+            cachePolicy: allowsOfflineFallback ? .useProtocolCachePolicy : .reloadIgnoringLocalCacheData
+        )
         logRequestDetails(request)
-        return try await performRequest(request)
+        return try await performRequest(request, allowsOfflineFallback: allowsOfflineFallback)
     }
 
     /// Информация о справках и пропусках по уважительной причине
-    func getOmissionsByStudent(term: Int? = nil) async throws -> OmissionsByStudentResponse {
+    func getOmissionsByStudent(term: Int? = nil, allowsOfflineFallback: Bool = true) async throws -> OmissionsByStudentResponse {
         if APIService.isDemoMode { return DemoMockData.omissionsByStudent }
         let endpoint = baseURL.appendingPathComponent("omissions-by-student")
         var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)
@@ -38,8 +41,11 @@ extension APIService {
         guard let url = components?.url else {
             throw APIError.invalidURL
         }
-        let request = URLRequest(url: url)
+        let request = URLRequest(
+            url: url,
+            cachePolicy: allowsOfflineFallback ? .useProtocolCachePolicy : .reloadIgnoringLocalCacheData
+        )
         logRequestDetails(request)
-        return try await performRequest(request)
+        return try await performRequest(request, allowsOfflineFallback: allowsOfflineFallback)
     }
 }

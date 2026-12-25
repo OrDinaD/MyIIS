@@ -93,13 +93,13 @@ struct ScheduleSkeletonView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
-            ForEach(0..<2) { _ in
+            ForEach(0 ..< 2) { _ in
                 VStack(alignment: .leading, spacing: 8) {
                     RoundedRectangle(cornerRadius: 5)
                         .fill(Color.secondary.opacity(0.18))
                         .frame(width: 210, height: headingHeight)
 
-                    ForEach(0..<3) { _ in
+                    ForEach(0 ..< 3) { _ in
                         lessonPlaceholder
                     }
                 }

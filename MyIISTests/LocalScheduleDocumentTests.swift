@@ -500,7 +500,7 @@ final class LocalScheduleDocumentTests: XCTestCase {
 
     func testLocalSchedulePerformanceBenchmark() throws {
         var events: [LocalScheduleDocument.Event] = []
-        for i in 0..<300 {
+        for i in 0 ..< 300 {
             let dayOffset = (i % 28) + 1
             let dayString = String(format: "2026-08-%02d", dayOffset)
             var event = makeEvent(id: "bench-\(i)")
@@ -577,6 +577,7 @@ final class LocalScheduleViewModelTests: XCTestCase {
 
     func testViewModelInitializationAndFixtureInstall() {
         let viewModel = LocalScheduleViewModel(defaults: defaults)
+        viewModel.createExample()
         XCTAssertNotNil(viewModel.document)
         XCTAssertFalse(viewModel.groupedEvents.isEmpty)
         XCTAssertNotNil(viewModel.currentFileURL)

@@ -24,7 +24,131 @@ enum LocalScheduleEventType: String, Codable, CaseIterable, Identifiable, Sendab
     }
 }
 
+struct LocalScheduleEvent: Codable, Equatable, Identifiable, Sendable {
+    var id: String
+    var date: String
+    var startTime: String
+    var endTime: String
+    var title: String
+    var shortTitle: String?
+    var type: LocalScheduleEventType
+    var location: String?
+    var teacher: String?
+    var teacherDetails: LocalScheduleDocument.Teacher?
+    var note: String?
+    var isCancelled: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case date
+        case startTime
+        case endTime
+        case title
+        case shortTitle
+        case type
+        case location
+        case teacher
+        case teacherDetails
+        case note
+        case isCancelled
+    }
+
+    init(
+        id: String,
+        date: String,
+        startTime: String,
+        endTime: String,
+        title: String,
+        shortTitle: String? = nil,
+        type: LocalScheduleEventType,
+        location: String? = nil,
+        teacher: String? = nil,
+        teacherDetails: LocalScheduleDocument.Teacher? = nil,
+        note: String? = nil,
+        isCancelled: Bool = false
+    ) {
+        self.id = id
+        self.date = date
+        self.startTime = startTime
+        self.endTime = endTime
+        self.title = title
+        self.shortTitle = shortTitle
+        self.type = type
+        self.location = location
+        self.teacher = teacher
+        self.teacherDetails = teacherDetails
+        self.note = note
+        self.isCancelled = isCancelled
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        date = try container.decode(String.self, forKey: .date)
+        startTime = try container.decode(String.self, forKey: .startTime)
+        endTime = try container.decode(String.self, forKey: .endTime)
+        title = try container.decode(String.self, forKey: .title)
+        shortTitle = try container.decodeIfPresent(String.self, forKey: .shortTitle)
+        type = try container.decode(LocalScheduleEventType.self, forKey: .type)
+        location = try container.decodeIfPresent(String.self, forKey: .location)
+        teacher = try container.decodeIfPresent(String.self, forKey: .teacher)
+        teacherDetails = try container.decodeIfPresent(LocalScheduleDocument.Teacher.self, forKey: .teacherDetails)
+        note = try container.decodeIfPresent(String.self, forKey: .note)
+        isCancelled = try container.decodeIfPresent(Bool.self, forKey: .isCancelled) ?? false
+    }
+
+    var parsedDate: Date? {
+        guard let components = LocalScheduleFormatting.dayComponents(from: date) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.date(from: components)
+    }
+
+    var displayTitle: String {
+        shortTitle?.nilIfBlank ?? title
+    }
+
+    var teacherDisplayName: String? {
+        teacherDetails?.fullName.nilIfBlank ?? teacher?.nilIfBlank
+    }
+
+    func interval(calendar: Calendar = .current, timeZone: TimeZone) -> DateInterval? {
+        guard var dayComponents = LocalScheduleFormatting.dayComponents(from: date),
+              let startComponents = LocalScheduleFormatting.timeComponents(from: startTime),
+              let endComponents = LocalScheduleFormatting.timeComponents(from: endTime) else {
+            return nil
+        }
+
+        var localCalendar = calendar
+        localCalendar.timeZone = timeZone
+        dayComponents.calendar = localCalendar
+        dayComponents.timeZone = timeZone
+        dayComponents.hour = startComponents.hour
+        dayComponents.minute = startComponents.minute
+        let matchedFields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute]
+        let expectedStart = DateComponents(
+            year: dayComponents.year, month: dayComponents.month, day: dayComponents.day,
+            hour: dayComponents.hour, minute: dayComponents.minute
+        )
+        guard let start = localCalendar.date(from: dayComponents),
+              localCalendar.dateComponents(matchedFields, from: start) == expectedStart else { return nil }
+
+        dayComponents.hour = endComponents.hour
+        dayComponents.minute = endComponents.minute
+        let expectedEnd = DateComponents(
+            year: dayComponents.year, month: dayComponents.month, day: dayComponents.day,
+            hour: dayComponents.hour, minute: dayComponents.minute
+        )
+        guard let end = localCalendar.date(from: dayComponents),
+              localCalendar.dateComponents(matchedFields, from: end) == expectedEnd,
+              end > start else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+}
+
 struct LocalScheduleDocument: Codable, Equatable, Sendable {
+    typealias Event = LocalScheduleEvent
+
     static let currentSchemaVersion = 1
 
     var schemaVersion: Int
@@ -52,129 +176,6 @@ struct LocalScheduleDocument: Codable, Equatable, Sendable {
             [lastName, firstName, middleName]
                 .compactMap { $0?.nilIfBlank }
                 .joined(separator: " ")
-        }
-    }
-
-    struct Event: Codable, Equatable, Identifiable, Sendable {
-        var id: String
-        var date: String
-        var startTime: String
-        var endTime: String
-        var title: String
-        var shortTitle: String?
-        var type: LocalScheduleEventType
-        var location: String?
-        var teacher: String?
-        var teacherDetails: Teacher?
-        var note: String?
-        var isCancelled: Bool
-
-        // swiftlint:disable:next nesting
-        enum CodingKeys: String, CodingKey {
-            case id
-            case date
-            case startTime
-            case endTime
-            case title
-            case shortTitle
-            case type
-            case location
-            case teacher
-            case teacherDetails
-            case note
-            case isCancelled
-        }
-
-        init(
-            id: String,
-            date: String,
-            startTime: String,
-            endTime: String,
-            title: String,
-            shortTitle: String? = nil,
-            type: LocalScheduleEventType,
-            location: String? = nil,
-            teacher: String? = nil,
-            teacherDetails: Teacher? = nil,
-            note: String? = nil,
-            isCancelled: Bool = false
-        ) {
-            self.id = id
-            self.date = date
-            self.startTime = startTime
-            self.endTime = endTime
-            self.title = title
-            self.shortTitle = shortTitle
-            self.type = type
-            self.location = location
-            self.teacher = teacher
-            self.teacherDetails = teacherDetails
-            self.note = note
-            self.isCancelled = isCancelled
-        }
-
-        init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            id = try container.decode(String.self, forKey: .id)
-            date = try container.decode(String.self, forKey: .date)
-            startTime = try container.decode(String.self, forKey: .startTime)
-            endTime = try container.decode(String.self, forKey: .endTime)
-            title = try container.decode(String.self, forKey: .title)
-            shortTitle = try container.decodeIfPresent(String.self, forKey: .shortTitle)
-            type = try container.decode(LocalScheduleEventType.self, forKey: .type)
-            location = try container.decodeIfPresent(String.self, forKey: .location)
-            teacher = try container.decodeIfPresent(String.self, forKey: .teacher)
-            teacherDetails = try container.decodeIfPresent(Teacher.self, forKey: .teacherDetails)
-            note = try container.decodeIfPresent(String.self, forKey: .note)
-            isCancelled = try container.decodeIfPresent(Bool.self, forKey: .isCancelled) ?? false
-        }
-
-        var parsedDate: Date? {
-            guard let components = LocalScheduleFormatting.dayComponents(from: date) else { return nil }
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-            return calendar.date(from: components)
-        }
-
-        var displayTitle: String {
-            shortTitle?.nilIfBlank ?? title
-        }
-
-        var teacherDisplayName: String? {
-            teacherDetails?.fullName.nilIfBlank ?? teacher?.nilIfBlank
-        }
-
-        func interval(calendar: Calendar = .current, timeZone: TimeZone) -> DateInterval? {
-            guard var dayComponents = LocalScheduleFormatting.dayComponents(from: date),
-                  let startComponents = LocalScheduleFormatting.timeComponents(from: startTime),
-                  let endComponents = LocalScheduleFormatting.timeComponents(from: endTime) else {
-                return nil
-            }
-
-            var localCalendar = calendar
-            localCalendar.timeZone = timeZone
-            dayComponents.calendar = localCalendar
-            dayComponents.timeZone = timeZone
-            dayComponents.hour = startComponents.hour
-            dayComponents.minute = startComponents.minute
-            let matchedFields: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute]
-            let expectedStart = DateComponents(
-                year: dayComponents.year, month: dayComponents.month, day: dayComponents.day,
-                hour: dayComponents.hour, minute: dayComponents.minute
-            )
-            guard let start = localCalendar.date(from: dayComponents),
-                  localCalendar.dateComponents(matchedFields, from: start) == expectedStart else { return nil }
-
-            dayComponents.hour = endComponents.hour
-            dayComponents.minute = endComponents.minute
-            let expectedEnd = DateComponents(
-                year: dayComponents.year, month: dayComponents.month, day: dayComponents.day,
-                hour: dayComponents.hour, minute: dayComponents.minute
-            )
-            guard let end = localCalendar.date(from: dayComponents),
-                  localCalendar.dateComponents(matchedFields, from: end) == expectedEnd,
-                  end > start else { return nil }
-            return DateInterval(start: start, end: end)
         }
     }
 

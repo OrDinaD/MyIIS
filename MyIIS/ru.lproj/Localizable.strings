@@ -51,8 +51,17 @@
 "about_academic_notifications_denied_message" = "Разрешите уведомления для ИИС в настройках iOS, чтобы получать сообщения о новых отметках.";
 "about_academic_notifications_denied_title" = "Уведомления выключены";
 "about_academic_notifications_hint" = "Включает или выключает локальные уведомления об изменениях в учебных данных.";
-"about_academic_notifications_subtitle" = "Проверять зачётку и рейтинг при запуске приложения и иногда в фоне.";
-"about_academic_notifications_title" = "Новые отметки";
+"about_academic_notifications_subtitle" = "Проверять оценки, пропуски и справки при открытии приложения и периодически в фоне.";
+"about_academic_notifications_title" = "Учебные уведомления";
+"performance_checkpoint_delta_format" = "К предыдущей КТ %@";
+"performance_checkpoint_absences_format" = "Пропуски %lld ч";
+"performance_checkpoint_hours_format" = "%lld ч";
+"performance_checkpoint_lab_count_format" = "Лаб.: %@";
+"schedule_teacher_photo" = "Фото преподавателя";
+"attendance_notification_hours_added" = "Добавилось %lld ч";
+"attendance_notification_certificates_count" = "Новых справок: %lld";
+"attendance_notification_hours_title" = "Новые пропуски";
+"attendance_notification_certificate_title" = "Появилась справка о пропуске";
 "about_app_icon_accessibility_hint" = "Меняет иконку приложения на выбранный вариант.";
 "about_app_icon_error_message" = "Не удалось изменить иконку приложения.";
 "about_app_language_hint" = "Открывает настройки MyIIS, где можно выбрать язык приложения.";
@@ -67,6 +76,8 @@
 "about_section_language" = "Язык";
 "about_section_links" = "Ссылки";
 "about_section_notifications" = "Уведомления";
+"schedule_notify_changes_title" = "Изменения в расписании";
+"schedule_notify_changes_subtitle" = "Переносы пар, смена аудиторий и изменения в расписании сессии";
 "about_section_support" = "Поддержка";
 "about_section_version" = "Версия";
 "about_support_accessibility_hint" = "Открыть окно поддержки разработки";
@@ -76,8 +87,6 @@
 "about_terms" = "Правила использования";
 "about_title" = "О приложении";
 "activities_brsm" = "БРСМ";
-"schedule_notify_changes_title" = "Изменения в расписании";
-"schedule_notify_changes_subtitle" = "Переносы пар, смена аудиторий и изменения в расписании сессии";
 "activities_brsm_subtitle" = "Членство в БРСМ.";
 "activities_checking_status" = "Проверяем статус...";
 "activities_empty" = "Активностей нет";

@@ -59,6 +59,21 @@ final class ScheduleStartupPresentationTests: XCTestCase {
         XCTAssertEqual(model.scheduleToolbarTitle, "Иванов И.И.")
     }
 
+    func testTeacherHeaderUsesRestoredScheduleBeforeDirectorySelection() throws {
+        let (defaults, suite) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(ScheduleLookupMode.teacher.rawValue, forKey: ScheduleServiceViewModel.selectedModeDefaultsKey)
+        let model = ScheduleServiceViewModel(defaults: defaults)
+
+        model.schedule = try JSONDecoder().decode(PublicScheduleResponse.self, from: Data("""
+        {"employeeDto":{"id":81,"lastName":"Константинопольский","firstName":"Александр","middleName":"Александрович"}}
+        """.utf8))
+
+        XCTAssertNil(model.selectedEmployee)
+        XCTAssertEqual(model.scheduleHeaderEmployee?.displayName, "Константинопольский Александр Александрович")
+        XCTAssertEqual(model.scheduleHeaderEmployee?.id, 81)
+    }
+
     func testWidgetPickerDoesNotRestoreOrOverwriteBrowsingSelection() throws {
         let (defaults, suite) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }

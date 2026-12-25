@@ -20,6 +20,33 @@ final class AttendanceAndTeacherRegressionTests: XCTestCase {
         XCTAssertTrue(AttendanceSemester.group([]).isEmpty)
     }
 
+    func testAttendanceNotificationsKeepSeparateBaselinesAfterAFailedRequest() throws {
+        let subject = DisrespectfulOmission.Subject(id: 2, name: "Физика", abbrev: "Ф")
+        let first = DisrespectfulOmission(date: "2026-11-09", subject: subject, lessonTypeAbbrev: "ЛК", hours: 2, term: 5)
+        let new = DisrespectfulOmission(date: "2026-11-12", subject: subject, lessonTypeAbbrev: "ЛК", hours: 3, term: 5)
+        var snapshot = AttendanceNotificationSnapshot()
+
+        XCTAssertTrue(snapshot.update(omissions: [first], certificateIDs: nil).isEmpty)
+        XCTAssertTrue(snapshot.update(omissions: nil, certificateIDs: [10]).isEmpty)
+        snapshot = try JSONDecoder().decode(AttendanceNotificationSnapshot.self, from: JSONEncoder().encode(snapshot))
+
+        let addedHours = snapshot.update(omissions: [new, first], certificateIDs: nil)
+        XCTAssertEqual(addedHours.map(\.source), [.omission])
+        XCTAssertEqual(addedHours.map(\.subject), ["Физика"])
+        XCTAssertEqual(addedHours.map(\.value), [
+            String(format: NSLocalizedString("attendance_notification_hours_added", comment: ""), Int64(3))
+        ])
+
+        let newCertificates = snapshot.update(omissions: nil, certificateIDs: [10, 11])
+        XCTAssertEqual(newCertificates.map(\.source), [.attendanceCertificate])
+        XCTAssertTrue(snapshot.update(omissions: [first, new], certificateIDs: [10, 11]).isEmpty)
+        XCTAssertTrue(snapshot.update(omissions: nil, certificateIDs: []).isEmpty)
+        XCTAssertTrue(snapshot.update(omissions: nil, certificateIDs: [10, 11]).isEmpty)
+
+        let replacement = DisrespectfulOmission(date: "2026-11-13", subject: subject, lessonTypeAbbrev: "ЛК", hours: 2, term: 5)
+        XCTAssertEqual(snapshot.update(omissions: [new, replacement], certificateIDs: nil).map(\.source), [.omission])
+    }
+
     func testTeacherInitialsUseLatinGivenNameAndPatronymic() {
         XCTAssertEqual(TeacherInitials.make(firstName: "Диана", middleName: "Владимировна", lastName: "Концева", languageCode: "en"), "DV")
         XCTAssertEqual(TeacherInitials.make(firstName: "  Анна ", middleName: nil, lastName: "Иванова", languageCode: "en"), "A")

@@ -121,10 +121,10 @@ struct ScheduleServerAvailability: Sendable {
             guard let http = response as? HTTPURLResponse else {
                 return Self(available: false, milliseconds: milliseconds, message: "Некорректный ответ")
             }
-            guard (200...299).contains(http.statusCode) else {
+            guard (200 ... 299).contains(http.statusCode) else {
                 return Self(available: false, milliseconds: milliseconds, message: "Недоступен · HTTP \(http.statusCode)")
             }
-            guard let week = try? JSONDecoder().decode(Int.self, from: data), (1...4).contains(week) else {
+            guard let week = try? JSONDecoder().decode(Int.self, from: data), (1 ... 4).contains(week) else {
                 return Self(available: false, milliseconds: milliseconds, message: "Некорректный ответ API")
             }
             return Self(available: true, milliseconds: milliseconds, message: "Доступен")

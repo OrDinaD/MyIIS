@@ -44,7 +44,7 @@ struct HeadmanJournalEditor: View {
                 if topicMode {
                     Section("Тема занятия") {
                         TextField("Введите тему из журнала", text: $topic, axis: .vertical)
-                            .lineLimit(4...12)
+                            .lineLimit(4 ... 12)
                     }
                 } else {
                     Section {
@@ -107,7 +107,7 @@ struct HeadmanJournalEditor: View {
                         get: { hours[student.id] ?? lesson.numberOfHours },
                         set: { hours[student.id] = $0 }
                     )) {
-                        ForEach(1...lesson.numberOfHours, id: \.self) { value in
+                        ForEach(1 ... lesson.numberOfHours, id: \.self) { value in
                             Text("\(value) ч").tag(value)
                         }
                     }

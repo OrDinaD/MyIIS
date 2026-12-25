@@ -105,6 +105,33 @@ final class AcademicPerformanceTests: XCTestCase {
         XCTAssertEqual(total.averageGrade, 8.0)
     }
 
+    func testCheckpointDeltaRequiresMarksInTheImmediatelyPrecedingCheckpoint() throws {
+        let lessons = try JSONDecoder().decode([RatingLesson].self, from: Data("""
+        [
+          {"id":1,"controlPoint":"15.09.2026","marks":[7]},
+          {"id":2,"controlPoint":"15.10.2026","marks":[]},
+          {"id":3,"controlPoint":"15.11.2026","marks":[9]}
+        ]
+        """.utf8))
+        let summaries = RatingViewModel.buildCheckpointSummaries(from: lessons)
+
+        XCTAssertEqual(summaries.map(\.averageGrade), [7, nil, 9, 8])
+        XCTAssertTrue(summaries.allSatisfy { $0.delta == nil })
+    }
+
+    func testNamedCheckpointsAreOrderedBeforeComparingAverages() throws {
+        let lessons = try JSONDecoder().decode([RatingLesson].self, from: Data("""
+        [
+          {"id":2,"controlPoint":"КТ 2","marks":[9]},
+          {"id":1,"controlPoint":"КТ 1","marks":[7]}
+        ]
+        """.utf8))
+        let summaries = RatingViewModel.buildCheckpointSummaries(from: lessons)
+
+        XCTAssertEqual(Array(summaries.prefix(2)).map(\.date), ["КТ 1", "КТ 2"])
+        XCTAssertEqual(summaries[1].delta, 2)
+    }
+
     func testRatingLessonMixedMarksDecoding() throws {
         let jsonObjectMarks = Data("""
         {
@@ -265,7 +292,7 @@ final class RatingLoadingTests: XCTestCase {
         let updatedAt = viewModel.lastUpdateTime
 
         api.failure = .serverError(statusCode: 404, message: "Not found")
-        await viewModel.loadRating(for: user)
+        await viewModel.refresh(for: user)
 
         XCTAssertEqual(viewModel.gradebookAverage, 7)
         XCTAssertTrue(viewModel.isShowingStaleDataWarning)

@@ -13,7 +13,7 @@ struct NetworkRetryPolicy: Sendable {
         guard attempt > 0 else { return 0 }
         let exponential = initialDelay * pow(2.0, Double(attempt - 1))
         let capped = min(maxDelay, exponential)
-        let jitter = Double.random(in: 0.8...1.2)
+        let jitter = Double.random(in: 0.8 ... 1.2)
         return capped * jitter
     }
 

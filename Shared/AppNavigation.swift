@@ -33,11 +33,13 @@ enum AppSection: String, CaseIterable, Hashable {
 enum PortalNotificationDestination: Equatable, Sendable {
     case certificate(number: Int?)
     case dormitory(applicationNumber: Int?)
+    case attendance
 
     var section: AppSection {
         switch self {
         case .certificate: return .study
         case .dormitory: return .dormitory
+        case .attendance: return .attendance
         }
     }
 }
@@ -170,7 +172,12 @@ class AppRouter {
                 selectedTab = .others
             }
         case .attendance:
-            selectedTab = .attendance
+            if Self.isSectionOrTabEnabled("attendance") {
+                selectedTab = .attendance
+            } else {
+                selectedTab = .others
+                servicesPath.append(section)
+            }
         case .rating:
             selectedTab = .rating
         case .services:

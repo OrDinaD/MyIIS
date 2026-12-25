@@ -37,24 +37,90 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify tools and threshold
+      - name: Select newest Xcode and verify tools
         run: |
           set -euo pipefail
+          LATEST_XCODE="$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)"
+          echo "Selecting Xcode: $LATEST_XCODE"
+          sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
           xcodebuild -version
           jq --version
           jq -en --argjson limit "$MAX_FAILURE_PERCENT" \
             '$limit >= 0 and $limit <= 100' >/dev/null
+          xcrun simctl list runtimes available
 
-      - name: Select available iPhone simulator
+      - name: Select newest iPhone simulator
         id: simulator
         run: |
           set -euo pipefail
-          SIMULATOR_ID="$(xcrun simctl list devices available --json | jq -er '
-            [.devices | to_entries[] | select(.key | contains(".iOS-")) |
-             .value[] | select(.isAvailable and (.name | startswith("iPhone")))] |
-            first.udid // error("No available iPhone simulator")
-          ')"
-          echo "id=$SIMULATOR_ID" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+
+          raw = subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"],
+              text=True,
+          )
+          data = json.loads(raw)
+
+          def parse_runtime_version(runtime_key: str) -> tuple[int, ...]:
+              match = re.search(r"iOS-(\d+(?:-\d+)*)", runtime_key)
+              if not match:
+                  return ()
+              return tuple(int(part) for part in match.group(1).split("-"))
+
+          def parse_iphone_score(name: str) -> tuple[int, int, str]:
+              num_match = re.search(r"iPhone\s+(\d+)", name)
+              gen = int(num_match.group(1)) if num_match else 0
+              tier = 0
+              if "Pro Max" in name:
+                  tier = 4
+              elif "Pro" in name:
+                  tier = 3
+              elif "Plus" in name or "Air" in name:
+                  tier = 2
+              elif "mini" in name.lower():
+                  tier = 0
+              elif "SE" not in name and "e" not in name.split()[-1]:
+                  tier = 1
+              return (gen, tier, name)
+
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "SimRuntime.iOS-" not in runtime:
+                  continue
+              rver = parse_runtime_version(runtime)
+              for dev in devices:
+                  if not dev.get("isAvailable", False):
+                      continue
+                  name = dev.get("name", "")
+                  if "iPhone" not in name:
+                      continue
+                  candidates.append((rver, parse_iphone_score(name), name, dev["udid"], runtime))
+
+          if not candidates:
+              print("No available iPhone simulators found.", file=sys.stderr)
+              sys.exit(1)
+
+          candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+          _, _, sim_name, sim_id, sim_runtime = candidates[0]
+          print(f"Selected simulator: {sim_name} ({sim_id}) [{sim_runtime}]")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"id={sim_id}\n")
+              out.write(f"name={sim_name}\n")
+          PY
+
+      - name: Boot selected iPhone simulator
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.id }}
+        run: |
+          set -euo pipefail
+          xcrun simctl boot "$SIMULATOR_ID" || true
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
       # ── 2. Compilation: failures always block ─────────────────────
       - name: Build test products
@@ -150,6 +216,71 @@ jobs:
             echo "| ---: | ---: | ---: | ---: | ---: | ---: | :---: |"
             echo "| $PASSED | $FAILED | $EXPECTED | $SKIPPED | $RATE% | $MAX_FAILURE_PERCENT% | $ALLOWED |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+          python3 - "$RESULT_PATH" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          bundle = sys.argv[1]
+          summary_path = os.environ["GITHUB_STEP_SUMMARY"]
+
+          def run_json(cmd):
+              try:
+                  return json.loads(subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL))
+              except Exception:
+                  return None
+
+          lines = ["", "#### Code Coverage", "", "| Target | Line Coverage | Covered / Executable |", "| --- | ---: | ---: |"]
+          cov = run_json(["xcrun", "xccov", "view", "--report", "--json", bundle])
+          targets = cov.get("targets", []) if isinstance(cov, dict) else []
+          if targets:
+              for target in targets:
+                  line_cov = target.get("lineCoverage")
+                  pct = f"{line_cov * 100:.1f}%" if isinstance(line_cov, (int, float)) else "N/A"
+                  lines.append(f"| `{target.get('name', '?')}` | {pct} | {target.get('coveredLines', '?')} / {target.get('executableLines', '?')} |")
+          else:
+              lines.append("| _No coverage data available_ | - | - |")
+
+          tests_json = run_json(["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle])
+          collected = []
+
+          def walk(node):
+              if isinstance(node, dict):
+                  if node.get("nodeType", "") == "Test Case":
+                      name = node.get("nodeIdentifier") or node.get("name") or "?"
+                      result = node.get("result", "?")
+                      dur = node.get("durationInSeconds")
+                      if dur is None:
+                          try:
+                              dur = float(str(node.get("duration", "")).replace("s", "").strip())
+                          except Exception:
+                              dur = None
+                      else:
+                          dur = float(dur)
+                      collected.append((name, result, dur))
+                  for value in node.values():
+                      walk(value)
+              elif isinstance(node, list):
+                  for item in node:
+                      walk(item)
+
+          if isinstance(tests_json, dict):
+              walk(tests_json)
+
+          slow = [(n, r, d) for (n, r, d) in collected if d is not None and d > 3.0]
+          failed_cases = [(n, r, d) for (n, r, d) in collected if r == "Failed"]
+          if failed_cases or slow:
+              lines.extend(["", "#### Notable Tests (Failed / >3s)", "", "| Test | Result | Duration | Note |", "| --- | --- | ---: | --- |"])
+              for name, result, dur in sorted(failed_cases + [x for x in slow if x[1] != "Failed"], key=lambda item: (item[2] or -1.0), reverse=True):
+                  dur_text = f"{dur:.2f}s" if dur is not None else "N/A"
+                  note = "⚠️ SLOW (>3s)" if (dur is not None and dur > 3.0) else ""
+                  lines.append(f"| `{name}` | {result} | {dur_text} | {note} |")
+
+          with open(summary_path, "a", encoding="utf-8") as out:
+              out.write("\n".join(lines) + "\n")
+          PY
 
           if [[ "$ALLOWED" != "true" ]]; then
             echo "::error::Test failure rate $RATE% exceeds $MAX_FAILURE_PERCENT%."

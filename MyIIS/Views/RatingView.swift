@@ -99,7 +99,12 @@ struct RatingView: View {
 
                 ratingViewOpenCount += 1
                 if ratingViewOpenCount == 5 || (ratingViewOpenCount > 5 && ratingViewOpenCount % 20 == 0) {
-                    try? await Task.sleep(for: .seconds(2))
+                    guard (try? await Task.sleep(for: .seconds(2))) != nil,
+                          !Task.isCancelled,
+                          viewModel.errorMessage == nil,
+                          !viewModel.disciplines.isEmpty else {
+                        return
+                    }
                     requestReview()
                 }
             }
@@ -135,15 +140,13 @@ struct RatingView: View {
                     Text(NSLocalizedString("rating_my_rating", comment: ""))
                         .font(.title3)
                         .fontWeight(.semibold)
+                        .accessibilityAddTraits(.isHeader)
                     Text(String(format: NSLocalizedString("rating_group", comment: ""), user.education.group))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if viewModel.isLoading {
-                    ProgressView()
-                        .controlSize(.small)
-                } else if viewModel.isLoadingSubjects {
+                if viewModel.isLoading || viewModel.isLoadingSubjects {
                     ProgressView()
                         .controlSize(.small)
                 }
@@ -293,7 +296,8 @@ struct RatingView: View {
 
     @ViewBuilder
     private func disciplineRatingRow(discipline: GradebookDiscipline) -> some View {
-        let hasAttempts = !discipline.sortedAttempts.isEmpty
+        let attempts = discipline.sortedAttempts
+        let hasAttempts = !attempts.isEmpty
         let hasOmissions = !(discipline.lessonOmissions ?? []).isEmpty
 
         if !hasAttempts && !hasOmissions {
@@ -301,7 +305,7 @@ struct RatingView: View {
                 .padding(.vertical, 8)
         } else {
             DisclosureGroup(isExpanded: disciplineExpansionBinding(for: discipline)) {
-                disciplineAttemptsContent(for: discipline)
+                disciplineAttemptsContent(for: discipline, attempts: attempts)
             } label: {
                 disciplineLabelContent(for: discipline)
             }
@@ -334,10 +338,10 @@ struct RatingView: View {
     }
 
     @ViewBuilder
-    private func disciplineAttemptsContent(for discipline: GradebookDiscipline) -> some View {
+    private func disciplineAttemptsContent(for discipline: GradebookDiscipline, attempts: [GradeAttempt]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             let hasOmissions = discipline.lessonOmissions?.isEmpty == false
-            let hasAttempts = !discipline.sortedAttempts.isEmpty
+            let hasAttempts = !attempts.isEmpty
 
             if !hasOmissions && !hasAttempts {
                 Text("—")
@@ -352,6 +356,7 @@ struct RatingView: View {
                             Text("\(omission.hours) ч")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.orange)
+                                .monospacedDigit()
                             Spacer()
                             Text(formattedAttemptDate(omission.date))
                                 .font(.caption)
@@ -361,7 +366,7 @@ struct RatingView: View {
                     }
                 }
 
-                ForEach(discipline.sortedAttempts) { attempt in
+                ForEach(attempts) { attempt in
                     HStack(alignment: .center, spacing: 8) {
                         Text(attemptTypeTitle(attempt.type))
                             .font(.subheadline.weight(.medium))
@@ -534,11 +539,12 @@ private struct RatingDisciplineDetailsView: View {
             }
 
             Section("Попытки") {
-                if discipline.sortedAttempts.isEmpty {
+                let attempts = discipline.sortedAttempts
+                if attempts.isEmpty {
                     Text("Попытки не найдены")
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(discipline.sortedAttempts) { attempt in
+                    ForEach(attempts) { attempt in
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Попытка \(attempt.attempt): \(attempt.grade.displayValue)")
                                 .font(.body)
@@ -549,6 +555,7 @@ private struct RatingDisciplineDetailsView: View {
                                 Text("Дата: \(RatingDateTextFormatter.format(date))")
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
+                                    .monospacedDigit()
                             }
                         }
                     }

@@ -114,7 +114,7 @@ struct AcademicChangeSnapshot: Codable, Equatable {
             ? scheduleChanges(since: oldSnapshot)
             : []
 
-        return (gradeChanges + omissionChanges(since: oldSnapshot) + dormitoryChanges + penChanges + certChanges + scheduleChanges)
+        return (gradeChanges + dormitoryChanges + penChanges + certChanges + scheduleChanges)
             .sorted(by: AcademicChangeItem.defaultSort)
     }
 
@@ -207,25 +207,6 @@ struct AcademicChangeSnapshot: Codable, Equatable {
                 )]
             }
             return []
-        }
-    }
-
-    private func omissionChanges(since oldSnapshot: AcademicChangeSnapshot) -> [AcademicChangeItem] {
-        let oldItemsBySubject = Dictionary(oldSnapshot.omissionItems.map { ($0.subject, $0) }, uniquingKeysWith: { _, last in last })
-
-        return omissionItems.compactMap { item in
-            let oldHours = oldItemsBySubject[item.subject]?.hours ?? 0
-            let delta = item.hours - oldHours
-            guard delta > 0 else { return nil }
-
-            return AcademicChangeItem(
-                signature: "omission|\(item.subject)|\(item.hours)",
-                source: .omission,
-                subject: item.subject,
-                value: "+\(delta) ч",
-                date: nil,
-                context: "Неуважительные пропуски"
-            )
         }
     }
 
@@ -469,6 +450,7 @@ enum AcademicChangeSource: String, Codable {
     case markbook
     case rating
     case omission
+    case attendanceCertificate
     case dormitory
     case penalty
     case certificate

@@ -2,8 +2,6 @@
 import XCTest
 
 @MainActor
-// The helpers below intentionally form one fixture family for schedule behavior.
-// swiftlint:disable:next type_body_length
 final class ScheduleServiceViewModelTests: XCTestCase {
     func testAPISourceDoesNotRestoreLocalSnapshot() {
         let localDefaults = makeDefaults("local-snapshot")
@@ -178,7 +176,7 @@ final class ScheduleServiceViewModelTests: XCTestCase {
         defer { removeDefaults("lightweight_init") }
 
         let start = CFAbsoluteTimeGetCurrent()
-        for _ in 0..<50 {
+        for _ in 0 ..< 50 {
             let instance = ScheduleServiceViewModel(defaults: defaults)
             XCTAssertNil(instance.schedule)
         }
@@ -547,7 +545,7 @@ final class ScheduleServiceViewModelTests: XCTestCase {
         let viewModel = ScheduleServiceViewModel(defaults: defaults)
 
         var lessons: [DisciplineSchedule] = []
-        for i in 0..<100 {
+        for i in 0 ..< 100 {
             lessons.append(makeLesson(id: "lesson-\(i)", weeks: [1, 2, 3, 4], subgroup: i % 3))
         }
         viewModel.schedule = makePublicSchedule(lessons: lessons)
@@ -635,25 +633,27 @@ final class ScheduleServiceViewModelTests: XCTestCase {
             )
         )
     }
+}
 
-    private func makeDefaults(_ identifier: String) -> UserDefaults {
+private extension ScheduleServiceViewModelTests {
+    func makeDefaults(_ identifier: String) -> UserDefaults {
         let suiteName = defaultsSuiteName(identifier)
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
         return defaults
     }
 
-    private func removeDefaults(_ identifier: String) {
+    func removeDefaults(_ identifier: String) {
         UserDefaults.standard.removePersistentDomain(
             forName: defaultsSuiteName(identifier)
         )
     }
 
-    private func defaultsSuiteName(_ identifier: String) -> String {
+    func defaultsSuiteName(_ identifier: String) -> String {
         "ScheduleServiceViewModelTests.\(identifier)"
     }
 
-    private func makeGroup(name: String, speciality: String) -> StudyGroup {
+    func makeGroup(name: String, speciality: String) -> StudyGroup {
         StudyGroup(
             name: name,
             facultyId: nil,
@@ -669,7 +669,7 @@ final class ScheduleServiceViewModelTests: XCTestCase {
         )
     }
 
-    private func makeLesson(
+    func makeLesson(
         id: String,
         weeks: [Int] = [],
         subgroup: Int = 0,
@@ -696,7 +696,7 @@ final class ScheduleServiceViewModelTests: XCTestCase {
         )
     }
 
-    private func makePublicSchedule(
+    func makePublicSchedule(
         lessons: [DisciplineSchedule],
         exams: [DisciplineSchedule] = []
     ) -> PublicScheduleResponse {
@@ -714,7 +714,7 @@ final class ScheduleServiceViewModelTests: XCTestCase {
         )
     }
 
-    private func makeTeacher(
+    func makeTeacher(
         id: Int,
         lastName: String
     ) -> LocalScheduleDocument.Teacher {
@@ -731,7 +731,7 @@ final class ScheduleServiceViewModelTests: XCTestCase {
         )
     }
 
-    private func makeDocument(
+    func makeDocument(
         events: [LocalScheduleDocument.Event]
     ) -> LocalScheduleDocument {
         LocalScheduleDocument(
@@ -747,7 +747,7 @@ final class ScheduleServiceViewModelTests: XCTestCase {
         )
     }
 
-    private func makeEvent(
+    func makeEvent(
         id: String,
         type: LocalScheduleEventType = .lecture,
         teacherDetails: LocalScheduleDocument.Teacher? = nil,

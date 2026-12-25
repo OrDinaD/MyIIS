@@ -297,7 +297,7 @@ struct ScheduleLessonDetailSheet: View {
             Spacer(minLength: 16)
 
             HStack(spacing: 8) {
-                ForEach(1...4, id: \.self) { week in
+                ForEach(1 ... 4, id: \.self) { week in
                     let isActive = lesson.weekNumbers.contains(week)
                     Image(systemName: isActive ? "\(week).circle.fill" : "\(week).circle")
                         .font(.title3.weight(isActive ? .semibold : .regular))

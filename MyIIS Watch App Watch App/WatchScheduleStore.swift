@@ -61,10 +61,10 @@ nonisolated struct WatchScheduleEvent: Codable, Identifiable, Sendable {
         guard startTime.split(separator: ":", omittingEmptySubsequences: false).count == 2,
               endTime.split(separator: ":", omittingEmptySubsequences: false).count == 2,
               startParts.count == 2, endParts.count == 2,
-              (0...23).contains(startParts[0]), (0...59).contains(startParts[1]),
-              (0...23).contains(endParts[0]), (0...59).contains(endParts[1]),
+              (0 ... 23).contains(startParts[0]), (0 ... 59).contains(startParts[1]),
+              (0 ... 23).contains(endParts[0]), (0 ... 59).contains(endParts[1]),
               date.timeIntervalSinceReferenceDate.isFinite,
-              (-62_135_596_800...253_402_300_799).contains(date.timeIntervalSince1970) else { return nil }
+              (-62_135_596_800 ... 253_402_300_799).contains(date.timeIntervalSince1970) else { return nil }
 
         var startComponents = calendar.dateComponents([.year, .month, .day], from: date)
         startComponents.hour = startParts[0]
@@ -112,17 +112,17 @@ nonisolated struct WatchScheduleEvent: Codable, Identifiable, Sendable {
     var accentColor: Color {
         let raw = (lessonType ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if raw.contains("лк") || raw.contains("лек") {
-            return Color(red: 52/255, green: 199/255, blue: 89/255)
+            return Color(red: 52 / 255, green: 199 / 255, blue: 89 / 255)
         } else if raw.contains("пз") || raw.contains("прак") {
-            return Color(red: 255/255, green: 59/255, blue: 48/255)
+            return Color(red: 255 / 255, green: 59 / 255, blue: 48 / 255)
         } else if raw.contains("лр") || raw.contains("лаб") {
-            return Color(red: 255/255, green: 204/255, blue: 0/255)
+            return Color(red: 255 / 255, green: 204 / 255, blue: 0 / 255)
         } else if raw.contains("конс") {
-            return Color(red: 175/255, green: 82/255, blue: 222/255)
+            return Color(red: 175 / 255, green: 82 / 255, blue: 222 / 255)
         } else if raw.contains("экз") || raw.contains("зач") {
-            return Color(red: 255/255, green: 45/255, blue: 85/255)
+            return Color(red: 255 / 255, green: 45 / 255, blue: 85 / 255)
         }
-        return Color(red: 90/255, green: 200/255, blue: 250/255)
+        return Color(red: 90 / 255, green: 200 / 255, blue: 250 / 255)
     }
 
     var lessonIcon: String {
@@ -183,7 +183,7 @@ nonisolated struct WatchScheduleSnapshot: Codable, Sendable {
             .filter { event in
                 guard let eventDate = event.date,
                       eventDate.timeIntervalSinceReferenceDate.isFinite,
-                      (-62_135_596_800...253_402_300_799).contains(eventDate.timeIntervalSince1970) else {
+                      (-62_135_596_800 ... 253_402_300_799).contains(eventDate.timeIntervalSince1970) else {
                     return false
                 }
                 return (event.interval()?.end ?? eventDate) >= date

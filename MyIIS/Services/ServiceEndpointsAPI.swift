@@ -362,7 +362,7 @@ final class ServiceEndpointsAPI {
             _ = try decoder.decode(PublicScheduleResponse.self, from: data)
         } else if path == "schedule/current-week" {
             let week = try decoder.decode(Int.self, from: data)
-            guard (1...4).contains(week) else { throw APIError.invalidResponse }
+            guard (1 ... 4).contains(week) else { throw APIError.invalidResponse }
         } else if path == "student-groups" {
             _ = try decoder.decode([StudyGroup].self, from: data)
         } else if path == "employees/all" {

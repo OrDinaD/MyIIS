@@ -41,6 +41,7 @@ extension ScheduleServiceView {
         }
     }
 
+    @ViewBuilder
     private func continuousContent(scrollProxy: ScrollViewProxy) -> some View {
         Group {
             if !viewModel.pastContinuousDays.isEmpty && !hidePastLessons {
@@ -73,7 +74,6 @@ extension ScheduleServiceView {
 
             ForEach(viewModel.upcomingContinuousDays) { day in
                 continuousDayBlock(day, isPast: false)
-                    .id(day.id)
                     .onAppear {
                         viewModel.loadMoreContinuousDaysIfNeeded(lastVisibleDayID: day.id)
                     }
@@ -86,23 +86,18 @@ extension ScheduleServiceView {
             Text(viewModel.continuousDayTitle(for: day))
                 .font(.title3.weight(.bold))
                 .foregroundStyle(Calendar.current.isDateInToday(day.date) ? Color.accentColor : (isPast ? .secondary : .primary))
+                .accessibilityAddTraits(.isHeader)
 
             ForEach(day.lessons) { lesson in
                 ScheduleLessonCard(
                     lesson: lesson,
-                    isCurrent: viewModel.isLessonCurrent(lesson, on: day.weekday, for: day.date),
-                    progress: viewModel.currentLessonProgress(lesson, on: day.weekday, for: day.date),
+                    isCurrent: isPast ? false : viewModel.isLessonCurrent(lesson, on: day.weekday, for: day.date),
+                    progress: isPast ? nil : viewModel.currentLessonProgress(lesson, on: day.weekday, for: day.date),
                     isPast: isPast,
                     isOtherSubgroup: viewModel.isOtherSubgroupLesson(lesson),
                     isTeacherSchedule: viewModel.mode == .teacher,
                     cardDensity: lessonCardDensity(for: lesson),
                     showsMidPairBreaks: showsMidPairBreaks,
-                    onTeacherTap: { teacher in
-                        Task { await viewModel.openTeacherSchedule(teacher) }
-                    },
-                    onGroupTap: { groupName in
-                        Task { await viewModel.openGroupSchedule(groupName) }
-                    },
                     onDetailsTap: {
                         selectedExamLesson = lesson
                     }
@@ -134,7 +129,7 @@ extension ScheduleServiceView {
                     )
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 12)
-                    .frame(minHeight: 36)
+                    .frame(minWidth: 44, minHeight: 44)
                     .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -145,6 +140,7 @@ extension ScheduleServiceView {
                     Text(viewModel.dayTitle(for: day))
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.primary)
+                        .accessibilityAddTraits(.isHeader)
 
                     ForEach(day.lessons) { lesson in
                         ScheduleLessonCard(
@@ -157,12 +153,6 @@ extension ScheduleServiceView {
                             weeksText: ScheduleServiceViewModel.weeksBadgeText(for: lesson),
                             cardDensity: lessonCardDensity(for: lesson),
                             showsMidPairBreaks: showsMidPairBreaks,
-                            onTeacherTap: { teacher in
-                                Task { await viewModel.openTeacherSchedule(teacher) }
-                            },
-                            onGroupTap: { groupName in
-                                Task { await viewModel.openGroupSchedule(groupName) }
-                            },
                             onDetailsTap: {
                                 selectedExamLesson = lesson
                             }
@@ -206,6 +196,7 @@ extension ScheduleServiceView {
             Text(viewModel.examDayTitle(for: day))
                 .font(.title3.weight(.bold))
                 .foregroundStyle(examDayTitleColor(for: day))
+                .accessibilityAddTraits(.isHeader)
 
             ForEach(day.lessons) { exam in
                 ScheduleLessonCard(
@@ -217,12 +208,6 @@ extension ScheduleServiceView {
                     isTeacherSchedule: viewModel.mode == .teacher,
                     cardDensity: cardDensity,
                     showsMidPairBreaks: showsMidPairBreaks,
-                    onTeacherTap: { teacher in
-                        Task { await viewModel.openTeacherSchedule(teacher) }
-                    },
-                    onGroupTap: { groupName in
-                        Task { await viewModel.openGroupSchedule(groupName) }
-                    },
                     onDetailsTap: {
                         selectedExamLesson = exam
                     }

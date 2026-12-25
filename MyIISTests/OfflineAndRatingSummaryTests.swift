@@ -13,7 +13,7 @@ final class OfflineAndRatingSummaryTests: XCTestCase {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockURLProtocol.self]
         let session = URLSession(configuration: config)
-        let id = Int.random(in: 10000000...99999999)
+        let id = Int.random(in: 10000000 ... 99999999)
         defer {
             session.invalidateAndCancel()
             MockURLProtocol.requestHandler = nil
@@ -40,7 +40,7 @@ final class OfflineAndRatingSummaryTests: XCTestCase {
             _ = try await PortalNotificationsService(apiService: api, userID: { id + 1 })
                 .fetchNotifications(page: 0, pageSize: 15)
             XCTFail("Another account must not receive cached notifications")
-        } catch { }
+        } catch {}
     }
 
     func testExpiredOnlineCacheRemainsAvailableOffline() throws {

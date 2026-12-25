@@ -24,8 +24,8 @@ extension ScheduleServiceViewModel {
         guard components.count >= 2,
               let hour = Int(components[0].trimmingCharacters(in: .whitespaces)),
               let minute = Int(components[1].trimmingCharacters(in: .whitespaces)),
-              (0...23).contains(hour),
-              (0...59).contains(minute)
+              (0 ... 23).contains(hour),
+              (0 ... 59).contains(minute)
         else {
             return nil
         }
@@ -123,7 +123,7 @@ extension ScheduleServiceViewModel {
         return (abs(weeksDistance) % 4) + 1
     }
 
-    nonisolated  static func startOfWeek(for date: Date, calendar: Calendar) -> Date? {
+    nonisolated static func startOfWeek(for date: Date, calendar: Calendar) -> Date? {
         let components = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
         return calendar.date(from: components)
     }

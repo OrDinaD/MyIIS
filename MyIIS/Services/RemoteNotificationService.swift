@@ -136,11 +136,11 @@ final class RemoteNotificationService: NSObject {
         request.timeoutInterval = 5
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
 
-        for attempt in 0..<3 {
+        for attempt in 0 ..< 3 {
             do {
                 let (data, response) = try await session.data(for: request)
                 guard let http = response as? HTTPURLResponse else { return }
-                if (200...299).contains(http.statusCode) {
+                if (200 ... 299).contains(http.statusCode) {
                     if !scheduleEnabled {
                         let confirmation = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
                         guard confirmation?["schedule_changes_enabled"] as? Bool == false else { return }

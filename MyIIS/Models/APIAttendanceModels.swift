@@ -47,7 +47,7 @@ struct OmissionApplication: Codable, Identifiable {
     }
 }
 
-struct OmissionCertificate: Codable, Identifiable {
+struct OmissionCertificate: Codable, Identifiable, Sendable {
     let id: Int
     let dateFrom: Date
     let dateTo: Date
@@ -89,7 +89,7 @@ struct OmissionCertificate: Codable, Identifiable {
     }
 }
 
-struct OmissionsByStudentResponse: Codable {
+struct OmissionsByStudentResponse: Codable, Sendable {
     let omissionDtoList: [OmissionCertificate]
     let faculty: String?
 
@@ -146,6 +146,71 @@ struct DisrespectfulOmission: Codable, Hashable, Sendable {
     let lessonTypeAbbrev: String
     let hours: Int
     let term: Int
+}
+
+struct AttendanceNotificationSnapshot: Codable {
+    private struct OmissionKey: Hashable, Codable {
+        let term: Int
+        let subjectID: Int
+        let date: String
+        let lessonType: String
+
+        init(_ omission: DisrespectfulOmission) {
+            term = omission.term
+            subjectID = omission.subject.id
+            date = omission.date
+            lessonType = omission.lessonTypeAbbrev
+        }
+    }
+
+    private var hoursByOmission: [OmissionKey: Int]?
+    private var knownCertificateIDs: Set<Int>?
+
+    mutating func update(omissions: [DisrespectfulOmission]?, certificateIDs: Set<Int>?) -> [AcademicChangeItem] {
+        let hours = omissions.map { updateHours($0) } ?? []
+        guard let certificateIDs else { return hours }
+        let newIDs = knownCertificateIDs.map { certificateIDs.subtracting($0) } ?? []
+        knownCertificateIDs = (knownCertificateIDs ?? []).union(certificateIDs)
+        guard !newIDs.isEmpty else { return hours }
+
+        return hours + [AcademicChangeItem(
+            signature: "attendance-certificates|\(newIDs.sorted())",
+            source: .attendanceCertificate,
+            subject: NSLocalizedString("attendance_section_certificates", comment: ""),
+            value: String(format: NSLocalizedString("attendance_notification_certificates_count", comment: ""), Int64(newIDs.count)),
+            date: nil,
+            context: ""
+        )]
+    }
+
+    private mutating func updateHours(_ omissions: [DisrespectfulOmission]) -> [AcademicChangeItem] {
+        let byOccurrence = Dictionary(grouping: omissions, by: OmissionKey.init)
+        let current = byOccurrence.mapValues { $0.reduce(0) { $0 + max($1.hours, 0) } }
+        let previous = hoursByOmission
+        hoursByOmission = current
+        guard let previous else { return [] }
+
+        var addedBySubject: [DisrespectfulOmission.Subject: Int] = [:]
+        for (key, hours) in current {
+            let added = hours - (previous[key] ?? 0)
+            if added > 0, let subject = byOccurrence[key]?.first?.subject {
+                addedBySubject[subject, default: 0] += added
+            }
+        }
+
+        return addedBySubject.map { subject, addedHours in
+            let label = subject.name.nilIfBlank ?? subject.abbrev
+            return AcademicChangeItem(
+                signature: "attendance-hours|\(subject.id)|\(addedHours)",
+                source: .omission,
+                subject: label,
+                value: String(format: NSLocalizedString("attendance_notification_hours_added", comment: ""), Int64(addedHours)),
+                date: nil,
+                context: ""
+            )
+        }
+        .sorted(by: AcademicChangeItem.defaultSort)
+    }
 }
 
 struct AttendanceSemester: Identifiable {

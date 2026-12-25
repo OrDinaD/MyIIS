@@ -45,7 +45,7 @@ final class AttendanceViewModel {
     private var hasSelectedPeriod = false
 
     func configurePeriod(course: Int?, referenceDate: Date = Date()) {
-        if let course, (1...6).contains(course) {
+        if let course, (1 ... 6).contains(course) {
             let month = Calendar.current.component(.month, from: referenceDate)
             // The portal supplies the current course, but no current semester field.
             currentTerm = course * 2 - (month >= 9 || month == 1 ? 1 : 0)
@@ -63,7 +63,7 @@ final class AttendanceViewModel {
         var terms = Set(semesters.map(\.id))
         terms.formUnion(certificates.compactMap { Int($0.term) })
         if let currentTerm {
-            terms.formUnion(1...currentTerm)
+            terms.formUnion(1 ... currentTerm)
         }
         periodTerms = terms.filter { $0 > 0 }.sorted(by: >)
         if !hasSelectedPeriod {

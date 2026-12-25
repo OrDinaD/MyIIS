@@ -186,3 +186,6 @@ fastlane/screenshots/screenshots.html
 # Hygiene audit 2026-10-24
 server/
 .agy/
+AGENT_TASK_*.md
+AUDIT_*.md
+WIDGET_AUDIT_*.md

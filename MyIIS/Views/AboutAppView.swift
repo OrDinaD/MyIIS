@@ -5,8 +5,6 @@
 import SwiftUI
 import UIKit
 
-// Kept as one screen so its stateful settings sections share a single navigation context.
-// swiftlint:disable:next type_body_length
 struct AboutAppView: View {
     @Environment(\.openURL) private var openURL
     @State private var selectedIcon = AppIconManager.currentIcon
@@ -324,8 +322,10 @@ struct AboutAppView: View {
             }
         }
     }
+}
 
-    private var iconColumns: [GridItem] {
+private extension AboutAppView {
+    var iconColumns: [GridItem] {
         [GridItem(.adaptive(minimum: 92), spacing: 12)]
     }
 

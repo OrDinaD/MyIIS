@@ -7,55 +7,32 @@ final class CrashRegressionTests: XCTestCase {
     // MARK: - 1. AcademicChangeModels Duplicate Keys Regression Tests
 
     func testDuplicateOmissionItems_doesNotCrash_deduplicatesSafely() throws {
-        // Construct JSON snapshots containing duplicate subject keys to test Dictionary deduplication
-        let oldJson = """
+        let legacy = Data("""
         {
           "markbookItems": [],
           "ratingItems": [],
           "omissionItems": [
-            { "subject": "Физика", "hours": 4 },
-            { "subject": "Физика", "hours": 2 }
+            {"subject":"Физика","hours":4},
+            {"subject":"Физика","hours":2}
           ],
-          "dormitoryItems": [],
-          "penaltyItems": [],
-          "certificateItems": [],
-          "scheduleItems": [],
-          "hasDormitoryBaseline": false,
-          "hasPenaltiesBaseline": false,
-          "hasCertificatesBaseline": false,
-          "hasScheduleBaseline": false,
           "capturedAt": 0
         }
-        """
+        """.utf8)
+        let legacySnapshot = try JSONDecoder().decode(AcademicChangeSnapshot.self, from: legacy)
+        XCTAssertEqual(legacySnapshot.omissionItems.count, 2)
+        XCTAssertTrue(legacySnapshot.changes(since: legacySnapshot).isEmpty)
 
-        let newJson = """
-        {
-          "markbookItems": [],
-          "ratingItems": [],
-          "omissionItems": [
-            { "subject": "Физика", "hours": 6 }
-          ],
-          "dormitoryItems": [],
-          "penaltyItems": [],
-          "certificateItems": [],
-          "scheduleItems": [],
-          "hasDormitoryBaseline": false,
-          "hasPenaltiesBaseline": false,
-          "hasCertificatesBaseline": false,
-          "hasScheduleBaseline": false,
-          "capturedAt": 100
-        }
-        """
+        let subject = DisrespectfulOmission.Subject(id: 1, name: "Физика", abbrev: "Ф")
+        let omission = DisrespectfulOmission(date: "2026-11-12", subject: subject, lessonTypeAbbrev: "ЛК", hours: 2, term: 5)
+        var attendance = AttendanceNotificationSnapshot()
+        XCTAssertTrue(attendance.update(omissions: [omission, omission], certificateIDs: nil).isEmpty)
 
-        let decoder = JSONDecoder()
-        let oldSnapshot = try decoder.decode(AcademicChangeSnapshot.self, from: Data(oldJson.utf8))
-        let newSnapshot = try decoder.decode(AcademicChangeSnapshot.self, from: Data(newJson.utf8))
-
-        // This must not trap/fatalError even with duplicate subjects in oldSnapshot
-        let changes = newSnapshot.changes(since: oldSnapshot)
-        XCTAssertEqual(changes.count, 1)
-        XCTAssertEqual(changes.first?.subject, "Физика")
-        XCTAssertEqual(changes.first?.value, "+4 ч")
+        let changes = attendance.update(omissions: [omission, omission, omission], certificateIDs: nil)
+        XCTAssertEqual(changes.map(\.source), [.omission])
+        XCTAssertEqual(changes.map(\.subject), ["Физика"])
+        XCTAssertEqual(changes.map(\.value), [
+            String(format: NSLocalizedString("attendance_notification_hours_added", comment: ""), Int64(2))
+        ])
     }
 
     func testDuplicateDormitoryItems_doesNotCrash_deduplicatesSafely() throws {
@@ -239,5 +216,31 @@ final class CrashRegressionTests: XCTestCase {
         motion.stop()
         XCTAssertEqual(motion.horizontal, 0.0)
         XCTAssertEqual(motion.vertical, 0.0)
+    }
+
+    // MARK: - 7. ScheduleContinuousDay & ExamScheduleDay Nonisolated ID Regression Test
+
+    func testScheduleDayIdentifiers_accessibleFromBackgroundExecutorWithoutAssertion() async {
+        let date = Date(timeIntervalSince1970: 1_780_000_000)
+        let continuousDay = ScheduleContinuousDay(
+            date: date,
+            weekday: .monday,
+            weekNumber: 1,
+            lessons: []
+        )
+        let examDay = ExamScheduleDay(
+            date: date,
+            weekday: .monday,
+            lessons: []
+        )
+
+        let (continuousID, examID) = await Task.detached(priority: .userInitiated) {
+            (continuousDay.id, examDay.id)
+        }.value
+
+        XCTAssertFalse(continuousID.isEmpty)
+        XCTAssertFalse(examID.isEmpty)
+        XCTAssertEqual(continuousID, continuousDay.id)
+        XCTAssertEqual(examID, examDay.id)
     }
 }

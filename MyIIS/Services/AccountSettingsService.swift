@@ -105,7 +105,7 @@ final class AccountSettingsService {
             let (data, response) = try await recoverySession.data(for: request)
             try Task.checkCancellation()
             guard let response = response as? HTTPURLResponse else { throw APIError.invalidResponse }
-            guard (200...299).contains(response.statusCode) else {
+            guard (200 ... 299).contains(response.statusCode) else {
                 let key = response.statusCode == 429 ? "password_recovery_blocked" : "password_recovery_rejected"
                 throw PasswordRecoveryFailure(key: key)
             }

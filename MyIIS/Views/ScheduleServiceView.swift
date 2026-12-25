@@ -8,6 +8,7 @@ import SwiftUI
 
 @MainActor
 struct ScheduleServiceView: View {
+    @Environment(\.layoutDirection) private var layoutDirection
     @State var viewModel = ScheduleServiceViewModel()
     @State var localScheduleViewModel = LocalScheduleViewModel()
     @AppStorage("enable_beta_sections") private var enableBetaSections = false
@@ -55,11 +56,10 @@ struct ScheduleServiceView: View {
                     }
 
                     if viewModel.schedule != nil {
-                        scheduleHeaderInfoBar
-
-                        if let employee = viewModel.selectedEmployee {
-                            ScheduleTeacherHeader(employee: employee)
+                        if let employee = viewModel.scheduleHeaderEmployee {
+                            ScheduleTeacherHeader(employee: employee, fullName: viewModel.scheduleHeaderTitle)
                         }
+                        scheduleHeaderInfoBar
 
                         scheduleContent(scrollProxy: proxy)
                     } else if viewModel.isLoading || !viewModel.hasLoadedInitialData {
@@ -77,23 +77,27 @@ struct ScheduleServiceView: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 30, coordinateSpace: .local)
                     .onEnded { value in
-                        if value.startLocation.x < 50 && value.translation.width > 75 && abs(value.translation.height) < 65 {
-                            if viewModel.mode == .teacher || (viewModel.mode == .group && !isCurrentScheduleUserAccountGroup) {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                Task {
-                                    await viewModel.resetToDefaultOrPinnedSchedule()
-                                }
-                            }
+                        guard let offset = ScheduleSwipe.offset(for: value.translation, direction: layoutDirection) else {
+                            return
+                        }
+                        let canReset = viewModel.mode == .teacher
+                            || (viewModel.mode == .group && !isCurrentScheduleUserAccountGroup)
+                        if canReset, value.startLocation.x < 50, value.translation.width > 75 {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            Task { await viewModel.resetToDefaultOrPinnedSchedule() }
+                        } else if viewModel.shouldShowWeekFilter {
+                            moveScheduleWeek(by: offset)
                         }
                     }
             )
             .scrollPosition(id: $scheduleScrollPosition, anchor: .top)
             .onChange(of: viewModel.upcomingContinuousDays.first?.id, initial: true) { _, firstDay in
-                guard viewModel.displayMode == .continuous, scheduleScrollPosition == nil else { return }
+                guard viewModel.mode != .teacher, viewModel.displayMode == .continuous,
+                      scheduleScrollPosition == nil else { return }
                 scheduleScrollPosition = firstDay
             }
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle(viewModel.scheduleHeaderTitle)
+            .navigationTitle(scheduleNavigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .hiddenNavigationBarBackground()
             .toolbar {
@@ -196,6 +200,21 @@ struct ScheduleServiceView: View {
             }
         }
     }
+
+    private func moveScheduleWeek(by offset: Int) {
+        let weeks = viewModel.weekFilters.filter { $0 != .all }
+        guard let index = weeks.firstIndex(of: viewModel.weekFilter) else {
+            if let week = offset > 0 ? weeks.first : weeks.last {
+                viewModel.weekFilter = week
+            }
+            return
+        }
+
+        let nextIndex = index + offset
+        if weeks.indices.contains(nextIndex) {
+            viewModel.weekFilter = weeks[nextIndex]
+        }
+    }
 }
 
 #Preview {
@@ -240,7 +259,7 @@ struct ScheduleServiceView: View {
     model.pastContinuousDays = [
         ScheduleContinuousDay(date: Date(), weekday: .tuesday, weekNumber: 2, lessons: [lesson])
     ]
-    model.upcomingContinuousDays = (1...12).compactMap { offset in
+    model.upcomingContinuousDays = (1 ... 12).compactMap { offset in
         guard let date = Calendar.current.date(byAdding: .day, value: offset, to: Date()) else { return nil }
         return ScheduleContinuousDay(
             date: date, weekday: model.studyWeekday(for: date) ?? .monday,

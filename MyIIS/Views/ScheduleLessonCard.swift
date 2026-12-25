@@ -9,10 +9,16 @@ import SwiftUI
 
 struct ScheduleTeacherHeader: View {
     let employee: ScheduleEmployeeDirectoryEntry
+    var fullName: String? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isPhotoPresented = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+
+        layout {
             Button {
                 isPhotoPresented = true
             } label: {
@@ -21,11 +27,12 @@ struct ScheduleTeacherHeader: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(employee.displayName)
+            .accessibilityLabel(Text("schedule_teacher_photo"))
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(employee.displayName)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(fullName ?? employee.displayName)
                     .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 if let degree = employee.degree.nilIfBlank {
                     Text(degree)
                         .font(.subheadline)
@@ -37,7 +44,8 @@ struct ScheduleTeacherHeader: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 0)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(12)
         .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -80,15 +88,14 @@ struct ScheduleLessonCard: View {
     var weeksText: String?
     var cardDensity: ScheduleCardDensity = .regular
     var showsMidPairBreaks = false
-    let onTeacherTap: (DisciplineEmployee) -> Void
-    let onGroupTap: (String) -> Void
     var onDetailsTap: (() -> Void)?
 
     var body: some View {
+        let teachers = displayedTeachers
         Button {
             onDetailsTap?()
         } label: {
-            cardContent
+            cardContent(teachers: teachers)
         }
         .buttonStyle(.plain)
         .contentShape(RoundedRectangle(cornerRadius: cardCornerRadius, style: .continuous))
@@ -102,24 +109,24 @@ struct ScheduleLessonCard: View {
 
     private var startLessonFont: Font {
         if cardDensity == .compact {
-            return .system(size: 15, weight: .bold, design: .monospaced)
+            return .subheadline.weight(.bold).monospacedDigit()
         }
-        return .system(size: 16, weight: .bold, design: .monospaced)
+        return .callout.weight(.bold).monospacedDigit()
     }
 
     private var endLessonFont: Font {
         if cardDensity == .compact {
-            return .system(size: 11, weight: .medium, design: .monospaced)
+            return .caption2.weight(.medium).monospacedDigit()
         }
-        return .system(size: 12, weight: .medium, design: .monospaced)
+        return .caption.weight(.medium).monospacedDigit()
     }
 
     @ViewBuilder
-    private var cardContent: some View {
+    private func cardContent(teachers: [DisciplineEmployee]) -> some View {
         if isOtherSubgroup {
             otherSubgroupCardContent
         } else {
-            regularCardContent
+            regularCardContent(teachers: teachers)
         }
     }
 
@@ -127,29 +134,30 @@ struct ScheduleLessonCard: View {
         HStack(spacing: cardDensity == .compact ? 10 : 12) {
             VStack(alignment: .trailing, spacing: 1) {
                 Text(lesson.startLessonTime)
-                    .font(.system(size: cardDensity == .compact ? 13 : 14, weight: .semibold, design: .monospaced))
+                    .font((cardDensity == .compact ? Font.footnote : Font.subheadline).weight(.semibold).monospacedDigit())
                     .foregroundStyle(.secondary)
                 Text(lesson.endLessonTime)
-                    .font(.system(size: cardDensity == .compact ? 10 : 11, weight: .regular, design: .monospaced))
+                    .font(.caption2.monospacedDigit())
                     .foregroundStyle(.secondary.opacity(0.75))
             }
-            .frame(width: cardDensity == .compact ? 58 : 62, alignment: .trailing)
+            .frame(minWidth: cardDensity == .compact ? 58 : 62, alignment: .trailing)
 
             RoundedRectangle(cornerRadius: 2, style: .continuous)
                 .fill(accentColor.opacity(0.65))
                 .frame(width: 4, height: cardDensity == .compact ? 20 : 24)
                 .accessibilityHidden(true)
 
-            Text(compactTitle)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            lessonTitleLabel(
+                font: .subheadline.weight(.medium),
+                foregroundStyle: .secondary,
+                lineLimit: 1
+            )
 
             Spacer(minLength: 4)
 
             if lesson.subgroup > 0 {
                 Text("[\(lesson.subgroup)]")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .font(.caption2.weight(.bold).monospacedDigit())
                     .foregroundStyle(.secondary.opacity(0.75))
             }
         }
@@ -164,19 +172,20 @@ struct ScheduleLessonCard: View {
         }
     }
 
-    private var regularCardContent: some View {
+    private func regularCardContent(teachers: [DisciplineEmployee]) -> some View {
         HStack(spacing: cardDensity == .compact ? 10 : 12) {
             timeColumn
-                .frame(width: cardDensity == .compact ? 58 : 62, alignment: .trailing)
+                .frame(minWidth: cardDensity == .compact ? 58 : 62, alignment: .trailing)
 
             accentBar(width: cardDensity == .compact ? 7 : 9)
 
             VStack(alignment: .leading, spacing: cardDensity == .compact ? 2 : 4) {
                 HStack(spacing: 6) {
-                    Text(compactTitle)
-                        .font((cardDensity == .compact ? Font.subheadline : Font.headline).weight(.semibold))
-                        .foregroundStyle(cardPrimaryForeground)
-                        .lineLimit(2)
+                    lessonTitleLabel(
+                        font: (cardDensity == .compact ? Font.subheadline : Font.headline).weight(.semibold),
+                        foregroundStyle: cardPrimaryForeground,
+                        lineLimit: 2
+                    )
 
                     if lesson.subgroup > 0 {
                         subgroupBadge
@@ -204,7 +213,7 @@ struct ScheduleLessonCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            rightTrailingElement
+            rightTrailingElement(teachers: teachers)
         }
         .padding(.horizontal, cardDensity == .compact ? 12 : 14)
         .padding(.vertical, cardDensity == .compact ? 8 : 10)
@@ -214,7 +223,7 @@ struct ScheduleLessonCard: View {
     }
 
     @ViewBuilder
-    private var rightTrailingElement: some View {
+    private func rightTrailingElement(teachers: [DisciplineEmployee]) -> some View {
         if isTeacherSchedule {
             if let groupsText = studentGroupsText {
                 Text(groupsText)
@@ -225,8 +234,8 @@ struct ScheduleLessonCard: View {
                     .background(accentColor.opacity(0.12), in: Capsule())
                     .lineLimit(1)
             }
-        } else if !displayedTeachers.isEmpty {
-            teacherAvatarStack(size: cardDensity == .compact ? 48 : 56)
+        } else if !teachers.isEmpty {
+            teacherAvatarStack(teachers, size: cardDensity == .compact ? 48 : 56)
         }
     }
 
@@ -242,16 +251,17 @@ struct ScheduleLessonCard: View {
     private var subgroupBadge: some View {
         HStack(spacing: 3) {
             Image(systemName: "person")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.caption2.weight(.semibold))
+                .accessibilityHidden(true)
             Text("\(lesson.subgroup)")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(.caption.weight(.bold).monospacedDigit())
         }
         .foregroundStyle(cardSecondaryForeground)
     }
 
     private func weeksBadge(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.caption2.weight(.semibold))
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
@@ -266,7 +276,7 @@ struct ScheduleLessonCard: View {
 
             if let breakTime = calculateBreakTime() {
                 Text(breakTime)
-                    .font(.system(size: 9, weight: .regular, design: .monospaced))
+                    .font(.caption2.monospacedDigit())
                     .foregroundStyle(cardSecondaryForeground.opacity(0.75))
             }
 
@@ -310,7 +320,7 @@ struct ScheduleLessonCard: View {
 
     private var currentBadge: some View {
         Text(NSLocalizedString("services_schedule_now_badge", value: "СЕЙЧАС", comment: ""))
-            .font(.system(size: 9, weight: .bold))
+            .font(.caption2.weight(.bold))
             .padding(.horizontal, 5)
             .padding(.vertical, 2)
             .background(accentColor.opacity(0.25), in: Capsule())
@@ -318,12 +328,12 @@ struct ScheduleLessonCard: View {
     }
 
     @ViewBuilder
-    private func teacherAvatarStack(size: CGFloat) -> some View {
-        if displayedTeachers.isEmpty {
+    private func teacherAvatarStack(_ teachers: [DisciplineEmployee], size: CGFloat) -> some View {
+        if teachers.isEmpty {
             EmptyView()
         } else {
             HStack(spacing: -(size * 0.3)) {
-                ForEach(Array(displayedTeachers.prefix(2).enumerated()), id: \.element.id) { index, teacher in
+                ForEach(Array(teachers.prefix(2).enumerated()), id: \.element.id) { index, teacher in
                     teacherAvatar(teacher, size: size)
                         .overlay {
                             Circle().strokeBorder(Color(uiColor: .systemBackground), lineWidth: 1.5)
@@ -331,8 +341,8 @@ struct ScheduleLessonCard: View {
                         .zIndex(Double(2 - index))
                 }
 
-                if displayedTeachers.count > 2 {
-                    Text("+\(displayedTeachers.count - 2)")
+                if teachers.count > 2 {
+                    Text("+\(teachers.count - 2)")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(cardPrimaryForeground)
                         .frame(width: size, height: size)
@@ -340,6 +350,7 @@ struct ScheduleLessonCard: View {
                 }
             }
             .fixedSize()
+            .accessibilityHint(NSLocalizedString("schedule_teacher_photo", value: "Фото преподавателя", comment: ""))
         }
     }
 
@@ -347,6 +358,7 @@ struct ScheduleLessonCard: View {
         TeacherAvatarView(teacher: teacher, size: size)
             .saturation(isPast ? 0 : 1)
             .opacity(isPast ? 0.7 : 1)
+            .accessibilityHint(NSLocalizedString("schedule_teacher_photo", value: "Фото преподавателя", comment: ""))
     }
 
     private var displayedTeachers: [DisciplineEmployee] {
@@ -380,9 +392,28 @@ struct ScheduleLessonCard: View {
         .secondary
     }
 
+    @ViewBuilder
+    private func lessonTitleLabel(font: Font, foregroundStyle: Color, lineLimit: Int) -> some View {
+        if lesson.isAnnouncement {
+            HStack(spacing: 4) {
+                Image(systemName: "megaphone.fill")
+                    .accessibilityHidden(true)
+                Text(NSLocalizedString("local_schedule_type_announcement", comment: ""))
+            }
+            .font(font)
+            .foregroundStyle(foregroundStyle)
+            .lineLimit(lineLimit)
+        } else {
+            Text(compactTitle)
+                .font(font)
+                .foregroundStyle(foregroundStyle)
+                .lineLimit(lineLimit)
+        }
+    }
+
     private var compactTitle: String {
         if lesson.isAnnouncement {
-            return "📣 \(NSLocalizedString("local_schedule_type_announcement", comment: ""))"
+            return NSLocalizedString("local_schedule_type_announcement", comment: "")
         }
         return lesson.subject.nilIfBlank ?? lesson.lessonTypeAbbrev.nilIfBlank ?? lesson.title
     }

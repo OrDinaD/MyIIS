@@ -37,7 +37,7 @@ struct SupportAuthorView: View {
             }
         }
         .alert(NSLocalizedString("support_author_title", comment: ""), isPresented: $showNoticeAlert) {
-            Button(NSLocalizedString("common_ok", comment: ""), role: .cancel) { }
+            Button(NSLocalizedString("common_ok", comment: ""), role: .cancel) {}
         } message: {
             Text(NSLocalizedString("support_author_belarusbank_notice", comment: ""))
         }

@@ -79,90 +79,25 @@ struct ContentView: View {
 
     // MARK: - Active Hero Card (iPhone-styled with Accent Bar & Live Progress)
 
-    // swiftlint:disable:next function_body_length
     private func activeEventHeroCard(_ event: WatchScheduleEvent, now: Date) -> some View {
         let interval = event.interval()
 
         return HStack(alignment: .top, spacing: 8) {
-            // Vertical Accent Bar
             Capsule()
                 .fill(event.accentColor)
                 .frame(width: 4)
                 .padding(.vertical, 2)
 
-            // Content Body
             VStack(alignment: .leading, spacing: 4) {
-                // Top status badges
-                HStack(spacing: 4) {
-                    Text("watch_schedule_now")
-                        .font(.system(size: 10, weight: .bold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(event.accentColor.opacity(0.25)))
-                        .foregroundStyle(event.accentColor)
+                activeEventBadgesRow(event)
 
-                    if let type = event.lessonType, !type.isEmpty {
-                        Text(type.uppercased())
-                            .font(.system(size: 10, weight: .bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(.quaternary))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if let subgroup = event.subgroupBadge {
-                        Text(subgroup)
-                            .font(.system(size: 10, weight: .semibold))
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(.quaternary))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    // Trailing Teacher Avatar
-                    teacherAvatarView(for: event, size: 28)
-                }
-
-                // Lesson Title
                 Text(event.title)
                     .font(.headline.weight(.semibold))
                     .lineLimit(2)
                     .minimumScaleFactor(0.85)
 
-                // Time Range & Remaining Timer
-                HStack(spacing: 4) {
-                    Image(systemName: "clock.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(event.accentColor)
-
-                    Text("\(event.startTime) – \(event.endTime)")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-
-                    if let interval {
-                        Spacer()
-                        Text(interval.end, style: .timer)
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                // Location & Teacher
-                HStack(spacing: 4) {
-                    if let location = event.shortLocation() {
-                        Label(location, systemImage: "mappin.and.ellipse")
-                            .font(.caption2.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if let teacher = event.teacherName, !teacher.isEmpty {
-                        Text("· \(teacher)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
+                activeEventTimeRow(event, interval: interval)
+                activeEventLocationRow(event)
             }
             .padding(.vertical, 6)
             .padding(.trailing, 6)
@@ -172,6 +107,73 @@ struct ContentView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.gray.opacity(0.18))
         )
+    }
+
+    private func activeEventBadgesRow(_ event: WatchScheduleEvent) -> some View {
+        HStack(spacing: 4) {
+            Text("watch_schedule_now")
+                .font(.system(size: 10, weight: .bold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(event.accentColor.opacity(0.25)))
+                .foregroundStyle(event.accentColor)
+
+            if let type = event.lessonType, !type.isEmpty {
+                Text(type.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(.quaternary))
+                    .foregroundStyle(.secondary)
+            }
+
+            if let subgroup = event.subgroupBadge {
+                Text(subgroup)
+                    .font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(.quaternary))
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+            teacherAvatarView(for: event, size: 28)
+        }
+    }
+
+    private func activeEventTimeRow(_ event: WatchScheduleEvent, interval: DateInterval?) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: "clock.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(event.accentColor)
+
+            Text("\(event.startTime) – \(event.endTime)")
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+
+            if let interval {
+                Spacer()
+                Text(interval.end, style: .timer)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func activeEventLocationRow(_ event: WatchScheduleEvent) -> some View {
+        HStack(spacing: 4) {
+            if let location = event.shortLocation() {
+                Label(location, systemImage: "mappin.and.ellipse")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+
+            if let teacher = event.teacherName, !teacher.isEmpty {
+                Text("· \(teacher)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
     }
 
     // MARK: - Lesson Row Card (Clean feed card with stripe & teacher photo)

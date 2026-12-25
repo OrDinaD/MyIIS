@@ -31,6 +31,7 @@ final class AcademicChangeNotificationService: NSObject {
 
     private var didRegisterBackgroundTask = false
     private var activeCheckTask: Task<Void, Never>?
+    private var isChecking = false
 
     private override init() {
         let api = APIService()
@@ -110,8 +111,17 @@ final class AcademicChangeNotificationService: NSObject {
 
     @discardableResult
     private func checkForChanges(deliverNotifications: Bool, reason: String) async -> Bool {
-        guard isEnabled else { return false }
+        guard isEnabled, !isChecking else { return false }
+        isChecking = true
+        defer { isChecking = false }
 
+        async let attendance: Void = checkAttendance(deliverNotifications: deliverNotifications)
+        let success = await checkAcademicSources(deliverNotifications: deliverNotifications, reason: reason)
+        await attendance
+        return success
+    }
+
+    private func checkAcademicSources(deliverNotifications: Bool, reason: String) async -> Bool {
         let startedAt = Date()
         userDefaults.set(startedAt, forKey: Self.lastAttemptDefaultsKey)
         logService.log("🔄 Academic refresh started (\(reason)).")
@@ -135,6 +145,48 @@ final class AcademicChangeNotificationService: NSObject {
                 "⚠️ Academic refresh failed (\(reason)) after \(String(format: "%.2f", duration)) s: \(error.localizedDescription)"
             )
             return false
+        }
+    }
+
+    private func checkAttendance(deliverNotifications: Bool) async {
+        guard let userID = AuthenticationService.shared.currentUser?.id, userID > 0, !APIService.isDemoMode else { return }
+
+        async let omissions = try? apiService.getDisrespectfulOmissions(allowsOfflineFallback: false)
+        async let certificates = fetchAttendanceCertificateIDs()
+        let (newOmissions, newCertificates) = await (omissions, certificates)
+        guard !Task.isCancelled, isEnabled, AuthenticationService.shared.currentUser?.id == userID,
+              newOmissions != nil || newCertificates != nil else { return }
+
+        let key = "academic_attendance_snapshot_v1.\(userID)"
+        var snapshot = UserDefaultsPayloadStore.load(forKey: key, from: userDefaults)
+            .flatMap { try? JSONDecoder().decode(AttendanceNotificationSnapshot.self, from: $0) }
+            ?? AttendanceNotificationSnapshot()
+        let changes = snapshot.update(
+            omissions: newOmissions,
+            certificateIDs: newCertificates
+        )
+        if let data = try? JSONEncoder().encode(snapshot) {
+            UserDefaultsPayloadStore.save(data, forKey: key, in: userDefaults)
+        }
+        guard deliverNotifications else { return }
+
+        for source in [AcademicChangeSource.omission, .attendanceCertificate] {
+            let items = changes.filter { $0.source == source }
+            if !items.isEmpty {
+                await deliverNotification(for: items, attendanceUserID: userID)
+            }
+        }
+    }
+
+    private func fetchAttendanceCertificateIDs() async -> Set<Int>? {
+        do {
+            let response = try await apiService.getOmissionsByStudent(allowsOfflineFallback: false)
+            return Set(response.omissionDtoList.map(\.id))
+        } catch APIError.serverError(let statusCode, _) where statusCode == 404 {
+            // The Attendance screen treats this response as an empty certificate list.
+            return []
+        } catch {
+            return nil
         }
     }
 
@@ -198,12 +250,17 @@ private extension AcademicChangeNotificationService {
         guard !didRegisterBackgroundTask else { return }
 
         didRegisterBackgroundTask = BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.taskIdentifier, using: .main) { [weak self] task in
-            guard let self, let refreshTask = task as? BGAppRefreshTask else {
+            guard let refreshTask = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
                 return
             }
-
-            self.handleAppRefresh(refreshTask)
+            Task { @MainActor [weak self] in
+                guard let self else {
+                    refreshTask.setTaskCompleted(success: false)
+                    return
+                }
+                self.handleAppRefresh(refreshTask)
+            }
         }
 
         if !didRegisterBackgroundTask {
@@ -229,15 +286,18 @@ private extension AcademicChangeNotificationService {
             }
 
             let success = await self.checkForChanges(deliverNotifications: true, reason: "background")
+            guard !Task.isCancelled else { return }
             self.recordBackgroundResult(success: success)
             self.scheduleBackgroundRefresh()
             completeOnce(success: success)
         }
 
         task.expirationHandler = { [weak self] in
-            self?.logService.log("⏳ Academic background refresh expired; cancelling requests.")
             refreshTask.cancel()
-            completeOnce(success: false)
+            Task { @MainActor [weak self] in
+                self?.logService.log("⏳ Academic background refresh expired; cancelling requests.")
+                completeOnce(success: false)
+            }
         }
     }
 
@@ -278,11 +338,14 @@ private extension AcademicChangeNotificationService {
         }
     }
 
-    private func deliverNotification(for changes: [AcademicChangeItem]) async {
+    private func deliverNotification(for changes: [AcademicChangeItem], attendanceUserID: Int? = nil) async {
         let settings = await notificationCenter.notificationSettings()
-        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+        guard !Task.isCancelled, isEnabled,
+              settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
             return
         }
+
+        if let attendanceUserID, AuthenticationService.shared.currentUser?.id != attendanceUserID { return }
 
         let shownChanges = Array(changes.prefix(Self.maxNotificationItems))
         let isSettlementUpdate = changes.contains(where: isDormitorySettlementUpdate)
@@ -298,6 +361,9 @@ private extension AcademicChangeNotificationService {
         content.categoryIdentifier = isSettlementUpdate ? "dormitory-status" : "academic-updates"
         if isSettlementUpdate {
             content.userInfo = ["destination": AppSection.dormitory.rawValue]
+        } else if let attendanceUserID {
+            content.threadIdentifier = "attendance-updates"
+            content.userInfo = ["destination": AppSection.attendance.rawValue, "accountID": attendanceUserID]
         }
 
         let request = UNNotificationRequest(
@@ -328,6 +394,10 @@ private extension AcademicChangeNotificationService {
         let hasCertificate = changes.contains { $0.source == .certificate }
         let hasSchedule = changes.contains { $0.source == .schedule }
 
+        if changes.contains(where: { $0.source == .attendanceCertificate }) {
+            return NSLocalizedString("attendance_notification_certificate_title", comment: "")
+        }
+
         if hasSchedule {
             return "Обновление расписания"
         }
@@ -345,7 +415,7 @@ private extension AcademicChangeNotificationService {
         }
 
         if hasOmissions && !hasMarkbook && !hasRating && !hasDormitory && !hasPenalty && !hasCertificate {
-            return "Новые пропуски"
+            return NSLocalizedString("attendance_notification_hours_title", comment: "")
         }
 
         if hasDormitory || hasOmissions || hasPenalty || hasCertificate {
@@ -366,7 +436,7 @@ private extension AcademicChangeNotificationService {
 
     private func notificationBody(for changes: [AcademicChangeItem], totalCount: Int) -> String {
         let lines = changes.map { item in
-            "\(item.subject): \(item.value)"
+            item.source == .attendanceCertificate ? item.value : "\(item.subject): \(item.value)"
         }
 
         if totalCount > changes.count {
@@ -527,8 +597,16 @@ extension AcademicChangeNotificationService: UNUserNotificationCenterDelegate {
             ?? ((payload["action"] as? String) == "schedule_update" ? .schedule : nil)
         guard let section else { return }
 
+        let accountID = payload["accountID"] as? Int
         await MainActor.run {
-            AppRouter.shared.navigate(to: section)
+            if let accountID, AuthenticationService.shared.currentUser?.id != accountID {
+                return
+            }
+            if section == .attendance {
+                AppRouter.shared.navigate(toNotification: .attendance)
+            } else {
+                AppRouter.shared.navigate(to: section)
+            }
         }
     }
 }

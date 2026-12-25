@@ -105,7 +105,8 @@ final class ScheduleComparisonViewModel {
             )
             return (result, ScheduleComparisonBuilder.rows(for: result.days, groups: selectedGroups))
         }.value
-        guard !Task.isCancelled, presentationRevision == revision else { return }
+        guard !Task.isCancelled, presentationRevision == revision,
+              startDate == date, subgroups == filters else { return }
         days = output.0.days
         commonWindows = output.0.windows
         rows = output.1
@@ -138,9 +139,9 @@ enum ScheduleComparisonBuilder {
     ) -> Result {
         let calendar = Calendar.current
         let start = calendar.startOfDay(for: start)
-        let dates = (0..<1).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        let dates = (0 ..< 1).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
         var columns: [[ScheduleComparisonDay]] = []
-        for side in 0..<2 {
+        for side in 0 ..< 2 {
             let response = responses[side]
             let input = response.map {
                 ScheduleTimelineBuilder.Input(
@@ -280,7 +281,7 @@ enum ScheduleComparisonBuilder {
     nonisolated private static func minutes(_ value: String) -> Int? {
         let parts = value.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
-              (0...23).contains(hour), (0...59).contains(minute) else { return nil }
+              (0 ... 23).contains(hour), (0 ... 59).contains(minute) else { return nil }
         return hour * 60 + minute
     }
 

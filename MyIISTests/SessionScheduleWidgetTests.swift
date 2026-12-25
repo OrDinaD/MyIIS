@@ -586,7 +586,7 @@ final class SessionScheduleWidgetTests: XCTestCase {
     func testWidgetPerformanceBenchmark() {
         var events: [SessionScheduleWidgetSnapshot.Event] = []
         let baseDate = Date()
-        for i in 0..<500 {
+        for i in 0 ..< 500 {
             let event = SessionScheduleWidgetSnapshot.Event(
                 id: "bench-\(i)",
                 date: baseDate.addingTimeInterval(Double(i * 3600)),
@@ -618,6 +618,71 @@ final class SessionScheduleWidgetTests: XCTestCase {
                 _ = SessionScheduleWidgetPresentation.accessorySubtitle(for: event)
                 _ = SessionScheduleWidgetPresentation.accessoryStatus(for: event, at: baseDate, calendar: calendar)
             }
+        }
+    }
+}
+
+@MainActor
+final class WidgetTimelinePerformanceTests: XCTestCase {
+    private let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar
+    }()
+
+    // Measures the production timeline + presentation data path in the test host.
+    // SwiftUI layout and the WidgetKit extension process require a separate Instruments trace.
+    func testWidgetTimelineAndPresentationPerformance() {
+        let now = Date(timeIntervalSince1970: 1_793_577_600)
+        let events = (0 ..< 500).map { index in
+            SessionScheduleWidgetSnapshot.Event(
+                id: "timeline-bench-\(index)",
+                date: now.addingTimeInterval(Double(index / 5) * 86_400),
+                startTime: "09:00", endTime: "10:30",
+                title: "Benchmark", subtitle: nil, location: "409-1 к.",
+                lessonType: "ЛК", kind: .other
+            )
+        }
+        let snapshot = SessionScheduleWidgetSnapshot(
+            groupName: "benchmark", startDate: now, endDate: nil,
+            events: events, updatedAt: now
+        )
+        let options = XCTMeasureOptions()
+        options.iterationCount = 10
+        var entryCount = 0
+        var visibleCount = 0
+        measure(metrics: [XCTClockMetric(), XCTCPUMetric(), XCTMemoryMetric()], options: options) {
+            let result = ScheduleWidgetTimelinePolicy.makeTimelineEntries(
+                snapshot: snapshot, from: now, calendar: calendar
+            ) { date, snapshot in
+                let visible = Array((snapshot?.upcomingEvents(at: date, calendar: self.calendar) ?? []).prefix(5))
+                visibleCount += visible.count
+                return date
+            }
+            entryCount = result.entries.count
+        }
+        XCTAssertEqual(entryCount, ScheduleWidgetTimelinePolicy.maximumEntries)
+        XCTAssertGreaterThan(visibleCount, 0)
+    }
+
+    func testWidgetTimelineDoesNotRefreshAtCurrentBoundary() {
+        let now = Date(timeIntervalSince1970: 1_793_577_600)
+        let event = SessionScheduleWidgetSnapshot.Event(
+            id: "boundary", date: now, startTime: "09:00", endTime: "10:30",
+            title: "Boundary", subtitle: nil, location: nil, lessonType: nil, kind: .other
+        )
+        guard let interval = event.interval(calendar: calendar) else {
+            return XCTFail("Expected a valid benchmark interval")
+        }
+        let snapshot = SessionScheduleWidgetSnapshot(
+            groupName: "benchmark", startDate: now, endDate: nil, events: [event], updatedAt: now
+        )
+        for boundary in [interval.start, interval.end] {
+            let result = ScheduleWidgetTimelinePolicy.makeTimelineEntries(
+                snapshot: snapshot, from: boundary, calendar: calendar
+            ) { date, _ in date }
+            XCTAssertGreaterThan(result.nextRefresh, boundary)
+            XCTAssertEqual(result.entries.filter { $0 == boundary }.count, 1)
         }
     }
 }

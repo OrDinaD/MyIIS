@@ -2,7 +2,6 @@
 //  OthersTabView.swift
 //  MyIIS
 //
-// swiftlint:disable file_length
 import SwiftUI
 import UIKit
 
@@ -100,7 +99,7 @@ private enum ServicesDestination: String, CaseIterable, Identifiable, Hashable {
         case .disciplines: return "list.bullet.rectangle.portrait.fill"
         case .studyWeeks: return "calendar.day.timeline.left"
         case .departments: return "building.2.fill"
-        case .directory: return "book.closed.fill"
+        case .directory: return "text.book.closed.fill"
         case .support: return "wrench.and.screwdriver.fill"
         }
     }
@@ -109,6 +108,7 @@ private enum ServicesDestination: String, CaseIterable, Identifiable, Hashable {
 struct OthersTabView: View {
     @Bindable private var router = AppRouter.shared
     @EnvironmentObject private var authService: AuthenticationService
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("enable_beta_sections") private var enableBetaSections = false
@@ -169,7 +169,7 @@ private extension OthersTabView {
                 mobileServicesContent
             }
             .listStyle(.insetGrouped)
-            .animation(.smooth(duration: 0.35), value: authService.currentUser?.isHeadmanOrNoteAllowed)
+            .animation(accessibilityReduceMotion ? nil : .smooth(duration: 0.35), value: authService.currentUser?.isHeadmanOrNoteAllowed)
             .navigationTitle(NSLocalizedString("tab_services", comment: ""))
             .navigationBarTitleDisplayMode(.large)
             .navigationDestination(for: AppSection.self) { section in
@@ -177,6 +177,7 @@ private extension OthersTabView {
                 case .profile: ProfileView()
                 case .notifications: NotificationsView(viewModel: notificationsViewModel)
                 case .gradebook: GradebookView()
+                case .attendance: AttendanceView(usesOwnNavigation: false)
                 case .study: StudyView()
                 case .diploma: DiplomaServiceView()
                 case .group: GroupView()
@@ -685,6 +686,7 @@ private struct ServiceRow: View {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(Color.blue.opacity(0.12))
                 )
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -696,14 +698,12 @@ private struct ServiceRow: View {
                 Spacer(minLength: 8)
                 Text(unreadCount > 99 ? "99+" : String(unreadCount))
                     .font(.caption.weight(.bold))
+                    .monospacedDigit()
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(.red, in: Capsule())
-                    .accessibilityLabel(String(
-                        format: NSLocalizedString("notifications_unread_count_format", comment: ""),
-                        unreadCount
-                    ))
+                    .accessibilityHidden(true)
             }
         }
         .padding(.vertical, 4)

@@ -105,9 +105,9 @@ extension RatingView {
             HStack {
                 Text(NSLocalizedString("rating_total_semester", comment: ""))
                 Spacer()
-                Text("\(formattedMissed(viewModel.students.first?.missedHours)) ч")
+                Text(checkpointAbsences(viewModel.students.first?.missedHours))
                     .fontWeight(.semibold)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(checkpointMissedTint(viewModel.students.first?.missedHours))
                     .monospacedDigit()
             }
 
@@ -134,7 +134,7 @@ extension RatingView {
                             .monospacedDigit()
                         Text("·")
                             .foregroundStyle(.tertiary)
-                        Text("\(formattedMissed(checkpoint.missedHours)) ч")
+                        Text(checkpointAbsences(checkpoint.missedHours))
                             .foregroundStyle(checkpointMissedTint(checkpoint.missedHours))
                             .monospacedDigit()
                     }
@@ -147,62 +147,114 @@ extension RatingView {
         }
     }
 
-    @ViewBuilder
     private func checkpointSummaryRow(_ item: CheckpointSummaryItem) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                if item.isTotal {
-                    Text(NSLocalizedString("performance_checkpoint_total", comment: ""))
-                        .font(.body.weight(.bold))
-                } else if let number = item.number {
-                    Text(String(format: NSLocalizedString("rating_checkpoint_format", comment: ""), Int64(number)))
-                        .font(.body.weight(.medium))
-                    Text(item.date)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(item.date)
-                        .font(.body.weight(.medium))
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                checkpointHeading(item).fixedSize()
+                Spacer(minLength: 8)
+                checkpointValues(item)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                checkpointHeading(item)
+                ViewThatFits(in: .horizontal) {
+                    checkpointValues(item)
+                    VStack(alignment: .leading, spacing: 4) {
+                        checkpointMetrics(item, showsSeparator: false)
+                    }
                 }
             }
-
-            Spacer()
-
-            if let delta = item.delta, delta != 0 {
-                HStack(spacing: 2) {
-                    Image(systemName: delta > 0 ? "arrow.up.right" : "arrow.down.right")
-                        .font(.caption2.weight(.bold))
-                    Text(String(format: "%+.2f", delta))
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
-                }
-                .foregroundStyle(delta > 0 ? .green : .red)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 2)
-                .background((delta > 0 ? Color.green : Color.red).opacity(0.12), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            }
-
-            if item.submittedLabs > 0 {
-                Text(String(format: NSLocalizedString("performance_checkpoint_labs_format", comment: ""), Int64(item.submittedLabs)))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
-
-            Text(formattedGrade(item.averageGrade))
-                .font(item.isTotal ? .body.weight(.bold) : .body.weight(.semibold))
-                .foregroundStyle(gradeTint(item.averageGrade))
-                .monospacedDigit()
-
-            Text("·")
-                .foregroundStyle(.tertiary)
-
-            Text("\(item.absences) ч")
-                .font(.subheadline)
-                .foregroundStyle(checkpointMissedTint(item.absences))
-                .monospacedDigit()
         }
-        .padding(.vertical, item.isTotal ? 4 : 2)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.vertical, 4)
+    }
+
+    private func checkpointHeading(_ item: CheckpointSummaryItem) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(checkpointTitle(item))
+                .font(.body.weight(item.isTotal ? .bold : .semibold))
+            if !item.isTotal, item.number != nil, item.date.first?.isNumber == true {
+                Text(item.date)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func checkpointValues(_ item: CheckpointSummaryItem) -> some View {
+        HStack(spacing: 8) {
+            checkpointMetrics(item, showsSeparator: true)
+        }
+        .fixedSize()
+    }
+
+    @ViewBuilder
+    private func checkpointMetrics(_ item: CheckpointSummaryItem, showsSeparator: Bool) -> some View {
+        if !item.isTotal, let delta = item.delta, delta != 0 {
+            checkpointDelta(delta)
+        }
+
+        let count = item.expectedLabs.flatMap { $0 > 0 ? "\(item.submittedLabs)/\($0)" : nil }
+            ?? item.submittedLabs.formatted()
+        let labFormat = NSLocalizedString("performance_checkpoint_lab_count_format", comment: "")
+        Text(String(format: labFormat, count))
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+
+        Text(formattedGrade(item.averageGrade))
+            .font(.body.weight(.semibold))
+            .foregroundStyle(gradeTint(item.averageGrade))
+            .monospacedDigit()
+            .accessibilityLabel(Text("rating_average_grade"))
+            .accessibilityValue(formattedGrade(item.averageGrade))
+
+        if showsSeparator {
+            Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
+        }
+
+        Text(checkpointHours(item.absences))
+            .font(.subheadline)
+            .foregroundStyle(checkpointMissedTint(item.absences))
+            .monospacedDigit()
+            .accessibilityLabel(checkpointAbsences(item.absences))
+    }
+
+    private func checkpointTitle(_ item: CheckpointSummaryItem) -> String {
+        if item.isTotal {
+            return NSLocalizedString("performance_checkpoint_total", comment: "")
+        }
+        if let number = item.number {
+            return String(format: NSLocalizedString("rating_checkpoint_format", comment: ""), Int64(number))
+        }
+        return item.date
+    }
+
+    private func checkpointDelta(_ delta: Double) -> some View {
+        let value = delta.formatted(.number.sign(strategy: .always()).precision(.fractionLength(2)))
+        let tint: Color = delta > 0 ? .green : .red
+        return HStack(spacing: 3) {
+            Image(systemName: delta > 0 ? "arrow.up.right" : "arrow.down.right")
+                .accessibilityHidden(true)
+            Text(value).monospacedDigit()
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(tint)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(format: NSLocalizedString("performance_checkpoint_delta_format", comment: ""), value))
+    }
+
+    private func checkpointHours(_ hours: Int?) -> String {
+        guard let hours else { return "—" }
+        return String(format: NSLocalizedString("performance_checkpoint_hours_format", comment: ""), Int64(hours))
+    }
+
+    private func checkpointAbsences(_ hours: Int?) -> String {
+        guard let hours else { return "—" }
+        return String(format: NSLocalizedString("performance_checkpoint_absences_format", comment: ""), Int64(hours))
     }
 
     func formattedGrade(_ value: Double?) -> String {

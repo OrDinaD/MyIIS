@@ -50,14 +50,22 @@ jobs:
           swiftlint version || brew install swiftlint
           swiftformat --version || brew install swiftformat
 
+      - name: Forbid swiftlint:disable directives
+        run: |
+          set -euo pipefail
+          DIRS="MyIIS Shared MyIISTests MyIISUITests MyIISWidget MyIISIntents MyIISMessages"
+          if grep -rnE "//[[:space:]]*swiftlint:disable" $DIRS "MyIIS Watch App Watch App" "MyIIS Watch Widget"; then
+            echo "::error::Found forbidden // swiftlint:disable directive(s). Refactor instead of suppressing lint rules."
+            exit 1
+          fi
+          echo "OK: no swiftlint:disable directives found."
+
       - name: Run SwiftLint
         run: |
           set -euo pipefail
           swiftlint lint --strict --reporter github-actions-logging
 
       - name: Run SwiftFormat Lint
-        # Existing formatting debt remains advisory, with a visible failed step.
-        continue-on-error: true
         run: swiftformat --lint .
 
       - name: Git Diff Whitespace Check
@@ -77,3 +85,7 @@ jobs:
     uses: ./.github/workflows/ios-tests.yml
     with:
       max_failure_percent: 0
+
+  ui-tests:
+    name: UI Tests
+    uses: ./.github/workflows/ios-ui-tests.yml

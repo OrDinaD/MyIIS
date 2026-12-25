@@ -244,7 +244,7 @@ struct ScheduleNotificationSnapshot: Codable, Equatable {
             start = lesson.startLessonTime
             end = lesson.endLessonTime
             rooms = Set(lesson.auditories.map(Self.cleaned).filter { !$0.isEmpty }).sorted().joined(separator: ", ")
-            let activeWeeks = Set(lesson.weekNumbers.filter { (1...4).contains($0) })
+            let activeWeeks = Set(lesson.weekNumbers.filter { (1 ... 4).contains($0) })
             weeks = activeWeeks.count == 4 ? [] : activeWeeks.sorted()
             teachers = Set(lesson.employees.map(\.id).filter { $0 > 0 }).sorted()
             note = Self.cleaned(lesson.note ?? "")

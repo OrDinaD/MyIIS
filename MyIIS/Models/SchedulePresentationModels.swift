@@ -112,7 +112,7 @@ struct ScheduleSubjectSubgroups: Identifiable, Sendable {
     let lessonTypes: Set<String>
 }
 
-struct ScheduleContinuousDay: Identifiable, Sendable {
+nonisolated struct ScheduleContinuousDay: Identifiable, Sendable {
     let date: Date
     let weekday: StudyWeekday
     let weekNumber: Int
@@ -123,7 +123,7 @@ struct ScheduleContinuousDay: Identifiable, Sendable {
     }
 }
 
-struct ExamScheduleDay: Identifiable, Sendable {
+nonisolated struct ExamScheduleDay: Identifiable, Sendable {
     let date: Date
     let weekday: StudyWeekday?
     let lessons: [DisciplineSchedule]

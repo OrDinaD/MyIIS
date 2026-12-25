@@ -11,7 +11,7 @@ import WidgetKit
 @main
 struct MyIISWatchWidgetBundle: WidgetBundle {
     var body: some Widget {
-        MyIIS_Watch_Widget()
+        MyIISWatchWidget()
         NextClassWatchWidget()
         ClassRoomWatchWidget()
         ClassProgressWatchWidget()

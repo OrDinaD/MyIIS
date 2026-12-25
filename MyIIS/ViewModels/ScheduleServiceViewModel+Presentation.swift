@@ -295,6 +295,15 @@ extension ScheduleServiceViewModel {
         return NSLocalizedString("services_schedule_title", comment: "")
     }
 
+    var scheduleHeaderEmployee: ScheduleEmployeeDirectoryEntry? {
+        guard mode == .teacher, let schedule, schedule.group == nil else { return nil }
+        guard let employee = schedule.employee else { return selectedEmployee }
+        if let selectedEmployee, selectedEmployee.id == employee.id {
+            return selectedEmployee
+        }
+        return ScheduleEmployeeDirectoryEntry(scheduleEmployee: employee)
+    }
+
     var scheduleToolbarTitle: String {
         guard mode == .teacher else { return scheduleHeaderTitle }
         let parts = scheduleHeaderTitle.split(whereSeparator: { $0.isWhitespace })

@@ -102,7 +102,7 @@ final class CrashDiagnosticManagerTests: XCTestCase {
             logService.clearLogs()
         }
 
-        for index in 1...250 {
+        for index in 1 ... 250 {
             logService.log("Test log entry #\(index)")
         }
 

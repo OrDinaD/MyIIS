@@ -51,8 +51,17 @@
 "about_academic_notifications_denied_message" = "Дазвольце праграме MyIIS адпраўляць апавяшчэнні ў наладах iOS, каб атрымліваць паведамленні пра новыя адзнакі.";
 "about_academic_notifications_denied_title" = "Апавяшчэнні выключаны";
 "about_academic_notifications_hint" = "Уключае або выключае лакальныя апавяшчэнні пра змены ў вучэбных звестках.";
-"about_academic_notifications_subtitle" = "Правяраць заліковую кніжку і рэйтынг пры запуску праграмы і час ад часу ў фонавым рэжыме.";
-"about_academic_notifications_title" = "Новыя адзнакі";
+"about_academic_notifications_subtitle" = "Правяраць адзнакі, пропускі і даведкі пры адкрыцці праграмы і перыядычна ў фонавым рэжыме.";
+"about_academic_notifications_title" = "Вучэбныя апавяшчэнні";
+"performance_checkpoint_delta_format" = "Да папярэдняй КК %@";
+"performance_checkpoint_absences_format" = "Пропускі %lld г";
+"performance_checkpoint_hours_format" = "%lld г";
+"performance_checkpoint_lab_count_format" = "Лаб.: %@";
+"schedule_teacher_photo" = "Фота выкладчыка";
+"attendance_notification_hours_added" = "Дадалося %lld г";
+"attendance_notification_certificates_count" = "Новых даведак: %lld";
+"attendance_notification_hours_title" = "Новыя пропускі";
+"attendance_notification_certificate_title" = "З’явілася даведка аб пропуску";
 "about_app_icon_accessibility_hint" = "Мяняе значок праграмы на выбраны варыянт.";
 "about_app_icon_error_message" = "Не ўдалося змяніць значок праграмы.";
 "about_app_language_hint" = "Адкрывае налады MyIIS, дзе можна выбраць мову праграмы.";
@@ -67,6 +76,8 @@
 "about_section_language" = "Мова";
 "about_section_links" = "Спасылкі";
 "about_section_notifications" = "Апавяшчэнні";
+"schedule_notify_changes_title" = "Змены ў раскладзе";
+"schedule_notify_changes_subtitle" = "Пераносы заняткаў, змена аўдыторый і змены ў раскладзе сесіі";
 "about_section_support" = "Падтрымка";
 "about_section_version" = "Версія";
 "about_support_accessibility_hint" = "Адкрыць акно падтрымкі распрацоўкі";
@@ -76,8 +87,6 @@
 "about_terms" = "Правілы выкарыстання";
 "about_title" = "Пра праграму";
 "activities_brsm" = "БРСМ";
-"schedule_notify_changes_title" = "Змены ў раскладзе";
-"schedule_notify_changes_subtitle" = "Пераносы заняткаў, змена аўдыторый і змены ў раскладзе сесіі";
 "activities_brsm_subtitle" = "Членства ў БРСМ.";
 "activities_checking_status" = "Правяраем статус...";
 "activities_empty" = "Актыўнасцяў няма";

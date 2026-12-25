@@ -541,7 +541,7 @@ extension SessionScheduleWidgetSnapshot.Event {
             let rawParts = time.split(separator: ":", omittingEmptySubsequences: false)
             guard rawParts.count == 2,
                   let hour = Int(rawParts[0]), let minute = Int(rawParts[1]),
-                  (0...23).contains(hour), (0...59).contains(minute),
+                  (0 ... 23).contains(hour), (0 ... 59).contains(minute),
                   date.timeIntervalSinceReferenceDate.isFinite else { return nil }
 
             var components = calendar.dateComponents([.year, .month, .day], from: date)

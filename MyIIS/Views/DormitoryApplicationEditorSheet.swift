@@ -85,7 +85,7 @@ struct DormitoryApplicationEditorSheet: View {
                 Text("Удалить вложение или выбрать новый файл можно в личном кабинете на сайте iis.bsuir.by.")
                     .fixedSize(horizontal: false, vertical: true)
             } icon: {
-                Image(systemName: "safari")
+                Image(systemName: "globe")
             }
         } header: {
             Text("На сайте")

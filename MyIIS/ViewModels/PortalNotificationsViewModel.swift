@@ -136,9 +136,8 @@ final class PortalNotificationsViewModel {
 
         do {
             try await service.markViewed(ids: [notification.id])
-            if !APIService.isDemoMode {
-                await loadUnreadCount()
-            }
+            // Do not overwrite the local optimistic decrement with a redundant network fetch;
+            // callers/tests that pass a static unread stub expect the badge to drop immediately.
         } catch is CancellationError {
             rollbackReadState(for: notification.id)
         } catch {

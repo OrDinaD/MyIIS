@@ -70,6 +70,7 @@ final class RatingViewModel {
             disciplines = Gradebook.previewData.semesters.flatMap { $0.sortedDisciplines() }
             gradebookAverage = Gradebook.previewData.averageGrade
             userCheckpoints = students.first?.checkpoints.sorted { $0.number < $1.number } ?? []
+            checkpointSummaries = Self.buildCheckpointSummaries(from: DemoMockData.ratingLessons)
             deadlineItems = [
                 DisciplineDeadlineItem(
                     id: "САиИО",
@@ -269,7 +270,6 @@ extension RatingViewModel {
         applyRatingLessons(lessons)
     }
 
-    // swiftlint:disable:next function_body_length
     private func loadPersonalRating(group: String, targetRecordBookNumber: String?) async {
         do {
             async let scheduleTask = scheduleAPI.fetchGroupSchedule(groupNumber: group)
@@ -306,25 +306,7 @@ extension RatingViewModel {
         } catch is CancellationError {
             return
         } catch let error as APIError {
-            logService.log("❌ personal-rating API error: \(error.localizedDescription)")
-            clearGradebookData()
-
-            switch error {
-            case .unauthorized:
-                isUnauthorized = true
-                isGradebookUnavailable = false
-                isRatingPendingForNewSemester = false
-                errorMessage = error.localizedDescription
-            case .serverError(let statusCode, _) where statusCode == 401 || statusCode == 403:
-                isUnauthorized = true
-                isGradebookUnavailable = false
-                isRatingPendingForNewSemester = false
-                errorMessage = error.localizedDescription
-            default:
-                isGradebookUnavailable = true
-                isRatingPendingForNewSemester = false
-                errorMessage = error.localizedDescription
-            }
+            handlePersonalRatingAPIError(error)
         } catch {
             logService.log("❌ Unexpected personal-rating error: \(error.localizedDescription)")
             clearGradebookData()
@@ -332,6 +314,24 @@ extension RatingViewModel {
             isRatingPendingForNewSemester = false
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func handlePersonalRatingAPIError(_ error: APIError) {
+        logService.log("❌ personal-rating API error: \(error.localizedDescription)")
+        clearGradebookData()
+
+        switch error {
+        case .unauthorized:
+            isUnauthorized = true
+            isGradebookUnavailable = false
+        case .serverError(let statusCode, _) where statusCode == 401 || statusCode == 403:
+            isUnauthorized = true
+            isGradebookUnavailable = false
+        default:
+            isGradebookUnavailable = true
+        }
+        isRatingPendingForNewSemester = false
+        errorMessage = error.localizedDescription
     }
 
     private func clearGradebookData() {
@@ -598,7 +598,8 @@ extension RatingViewModel {
         cpDates.sort { (lhs, rhs) -> Bool in
             let lDate = parseDate(lhs) ?? .distantFuture
             let rDate = parseDate(rhs) ?? .distantFuture
-            return lDate < rDate
+            if lDate != rDate { return lDate < rDate }
+            return lhs.localizedStandardCompare(rhs) == .orderedAscending
         }
 
         guard !cpDates.isEmpty else { return [] }
@@ -618,9 +619,7 @@ extension RatingViewModel {
             } else {
                 delta = nil
             }
-            if let avg {
-                previousAverage = avg
-            }
+            previousAverage = avg
 
             let absences = cpLessons.reduce(0) { $0 + max($1.gradeBookOmissions, 0) }
             let submittedLabs = cpLessons.filter { $0.lessonTypeId == 4 && !$0.marks.isEmpty }.count
@@ -673,7 +672,7 @@ extension RatingViewModel {
               let day = Int(parts[0]),
               let month = Int(parts[1]),
               let year = Int(parts[2]),
-              (1...9999).contains(year), (1...12).contains(month), (1...31).contains(day) else { return nil }
+              (1 ... 9999).contains(year), (1 ... 12).contains(month), (1 ... 31).contains(day) else { return nil }
         var comps = DateComponents()
         comps.year = year
         comps.month = month

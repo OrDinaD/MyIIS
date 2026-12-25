@@ -101,7 +101,7 @@ final class HeadmanJournalViewModel {
         guard canWrite, let data,
               data.lessons.contains(where: { $0.id == lesson.id }), lesson.numberOfHours > 0, !hours.isEmpty,
               hours.allSatisfy({ studentID, value in
-                  (1...max(lesson.numberOfHours, 1)).contains(value)
+                  (1 ... max(lesson.numberOfHours, 1)).contains(value)
                       && data.contains(studentID: studentID, lesson: lesson)
                       && data.record(studentID: studentID, lessonID: lesson.id) == nil
               }) else { return false }
@@ -125,7 +125,7 @@ final class HeadmanJournalViewModel {
                 return false
             }
             // Apply the authoritative POST response before refreshing: never retry an acknowledged write.
-            for index in self.data?.attendance.indices ?? 0..<0 {
+            for index in self.data?.attendance.indices ?? 0 ..< 0 {
                 guard let studentID = self.data?.attendance[index].studentId,
                       let record = result[String(studentID)] else { continue }
                 self.data?.attendance[index].lessonRecords[String(lesson.id)] = record

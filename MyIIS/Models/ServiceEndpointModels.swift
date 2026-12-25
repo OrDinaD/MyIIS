@@ -33,6 +33,23 @@ struct ScheduleEmployeeDirectoryEntry: Decodable, Identifiable, Hashable {
     }
 }
 
+extension ScheduleEmployeeDirectoryEntry {
+    init(scheduleEmployee employee: DisciplineEmployee, urlId: String? = nil) {
+        self.init(
+            firstName: employee.firstName,
+            lastName: employee.lastName,
+            middleName: employee.middleName,
+            degree: employee.degree,
+            rank: employee.rank,
+            photoLink: employee.photoLink,
+            calendarId: employee.calendarId,
+            id: employee.id,
+            urlId: urlId ?? employee.urlId,
+            fio: employee.fullName
+        )
+    }
+}
+
 enum ScheduleEmployeePhotoURL {
     static func make(photoLink: String?, employeeID: Int) -> URL? {
         if let link = photoLink?.trimmingCharacters(in: .whitespacesAndNewlines),

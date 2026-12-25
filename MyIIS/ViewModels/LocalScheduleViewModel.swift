@@ -35,6 +35,11 @@ final class LocalScheduleViewModel {
         }
     }
 
+    func installBundledExampleIfNeeded() {
+        guard document == nil else { return }
+        createExample()
+    }
+
     func importFile(at url: URL) {
         let gainedAccess = url.startAccessingSecurityScopedResource()
         defer {

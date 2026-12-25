@@ -168,7 +168,7 @@ struct FreeAuditoriesView: View {
         Menu {
             Picker("Учебная неделя", selection: $weekNumber) {
                 Text("Текущая").tag(nil as Int?)
-                ForEach(1...4, id: \.self) { week in
+                ForEach(1 ... 4, id: \.self) { week in
                     Text("\(week) неделя").tag(Optional(week))
                 }
             }

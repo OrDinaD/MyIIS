@@ -282,7 +282,8 @@ class APIService {
     func performRequest<T: Decodable>(
         _ request: URLRequest,
         retryPolicy: NetworkRetryPolicy = .default,
-        allowSessionRecovery: Bool = true
+        allowSessionRecovery: Bool = true,
+        allowsOfflineFallback: Bool = true
     ) async throws -> T {
         var attempt = 0
         var didAttemptSessionRecovery = false
@@ -314,7 +315,8 @@ class APIService {
                     continue
                 }
 
-                if let cached: T = tryDecodeCachedResponse(for: request, originalErrorDescription: error.localizedDescription) {
+                if allowsOfflineFallback,
+                   let cached: T = tryDecodeCachedResponse(for: request, originalErrorDescription: error.localizedDescription) {
                     return cached
                 }
                 throw error

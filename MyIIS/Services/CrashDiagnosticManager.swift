@@ -2,7 +2,6 @@ import Foundation
 import MetricKit
 import UIKit
 
-// swiftlint:disable:next type_body_length
 final class CrashDiagnosticManager: NSObject, MXMetricManagerSubscriber, @unchecked Sendable {
 
     static let shared = CrashDiagnosticManager()
@@ -427,41 +426,41 @@ final class CrashDiagnosticManager: NSObject, MXMetricManagerSubscriber, @unchec
         // 1. Bearer tokens
         let bearerPattern = "(Bearer\\s+)[A-Za-z0-9\\-\\._~\\+\\/]+=*"
         if let regex = try? NSRegularExpression(pattern: bearerPattern, options: .caseInsensitive) {
-            let range = NSRange(sanitized.startIndex..<sanitized.endIndex, in: sanitized)
+            let range = NSRange(sanitized.startIndex ..< sanitized.endIndex, in: sanitized)
             sanitized = regex.stringByReplacingMatches(in: sanitized, options: [], range: range, withTemplate: "$1[REDACTED]")
         }
 
         // 2. Passwords in JSON/query
         let passwordPattern = "(\"password\"\\s*:\\s*\")[^\"]+(\")"
         if let regex = try? NSRegularExpression(pattern: passwordPattern, options: .caseInsensitive) {
-            let range = NSRange(sanitized.startIndex..<sanitized.endIndex, in: sanitized)
+            let range = NSRange(sanitized.startIndex ..< sanitized.endIndex, in: sanitized)
             sanitized = regex.stringByReplacingMatches(in: sanitized, options: [], range: range, withTemplate: "$1[REDACTED]$2")
         }
 
         // 3. Email addresses
         let emailPattern = "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
         if let regex = try? NSRegularExpression(pattern: emailPattern, options: []) {
-            let range = NSRange(sanitized.startIndex..<sanitized.endIndex, in: sanitized)
+            let range = NSRange(sanitized.startIndex ..< sanitized.endIndex, in: sanitized)
             sanitized = regex.stringByReplacingMatches(in: sanitized, options: [], range: range, withTemplate: "[EMAIL_REDACTED]")
         }
 
         // 4. Session tokens in URLs
         let sessionPattern = "((?:session|token|auth|key|secret)=)[^;\\s&]+"
         if let regex = try? NSRegularExpression(pattern: sessionPattern, options: .caseInsensitive) {
-            let range = NSRange(sanitized.startIndex..<sanitized.endIndex, in: sanitized)
+            let range = NSRange(sanitized.startIndex ..< sanitized.endIndex, in: sanitized)
             sanitized = regex.stringByReplacingMatches(in: sanitized, options: [], range: range, withTemplate: "$1[REDACTED]")
         }
 
         // 5. Student identifiers and names emitted by authentication logs
         let studentIDPattern = "(Attempting to log in user:\\s*)[^\\s]+"
         if let regex = try? NSRegularExpression(pattern: studentIDPattern, options: .caseInsensitive) {
-            let range = NSRange(sanitized.startIndex..<sanitized.endIndex, in: sanitized)
+            let range = NSRange(sanitized.startIndex ..< sanitized.endIndex, in: sanitized)
             sanitized = regex.stringByReplacingMatches(in: sanitized, options: [], range: range, withTemplate: "$1[STUDENT_ID_REDACTED]")
         }
 
         let profileNamePattern = "((?:Restored cached user profile for|User profile loaded:)\\s*)[^\\r\\n]+"
         if let regex = try? NSRegularExpression(pattern: profileNamePattern, options: .caseInsensitive) {
-            let range = NSRange(sanitized.startIndex..<sanitized.endIndex, in: sanitized)
+            let range = NSRange(sanitized.startIndex ..< sanitized.endIndex, in: sanitized)
             sanitized = regex.stringByReplacingMatches(in: sanitized, options: [], range: range, withTemplate: "$1[NAME_REDACTED]")
         }
 
@@ -593,7 +592,9 @@ final class CrashDiagnosticManager: NSObject, MXMetricManagerSubscriber, @unchec
             isTruncated: isTruncated
         )
     }
+}
 
+extension CrashDiagnosticManager {
     // MARK: - Report Generation
 
     func generateReport() async -> DiagnosticReport {
@@ -638,88 +639,99 @@ final class CrashDiagnosticManager: NSObject, MXMetricManagerSubscriber, @unchec
         )
     }
 
-    // swiftlint:disable:next function_body_length
     func generateReportText() async -> String {
         let report = await generateReport()
         let dateFormatter = ISO8601DateFormatter()
         let dateStr = dateFormatter.string(from: report.timestamp)
-
-        var text = """
-        ### 📱 Диагностика MyIIS
-        - **Приложение**: \(report.appVersion) (Сборка \(report.buildNumber))
-        - **Bundle ID**: \(report.bundleIdentifier)
-        - **Устройство**: \(report.deviceModel) (\(report.osVersion))
-        - **Локаль**: \(report.locale) | Часовой пояс: \(report.timeZone)
-        - **Время отчета**: \(dateStr)
-
-        """
-
-        let averageFPS = report.performance.averageFramesPerSecond
-            .map { String(format: "%.1f", $0) } ?? "N/A"
-        let minimumFPS = report.performance.minimumFramesPerSecond
-            .map { String(format: "%.1f", $0) } ?? "N/A"
-        text += """
-        ### Производительность:
-        - **FPS (средний / минимум)**: \(averageFPS) / \(minimumFPS)
-        - **Оценка пропущенных кадров**: \(report.performance.totalDroppedFrameEstimate)
-        - **Задержки кадров >= 100 мс**: \(report.performance.totalHitchCount)
-        - **Блокировки main thread >= 250 мс**: \(report.performance.mainThreadStallCount)
-        - **Максимальная блокировка main thread**: \(String(format: "%.0f", report.performance.maximumMainThreadStallMilliseconds)) мс
-        - **Thermal state**: \(report.performance.thermalState)
-        - **Low Power Mode**: \(report.performance.isLowPowerModeEnabled ? "on" : "off")
-
-        """
-
         let byteFormatter = ByteCountFormatter()
         byteFormatter.countStyle = .file
-        let cache = report.scheduleCache
-        text += """
-        ### Кэш расписания:
-        - **Выбранная группа сохранена**: \(cache.hasSelectedGroup ? "да" : "нет")
-        - **API-кэш**: \(byteFormatter.string(fromByteCount: cache.responseCacheBytes)), файлов: \(cache.responseCacheFileCount)
-        - **Виджет сессии (события / дубликаты)**: \(cache.sessionWidgetEventCount.map(String.init) ?? "нет") / \(cache.sessionWidgetDuplicateEventCount.map(String.init) ?? "нет")
-        - **Виджет занятий (события / дубликаты)**: \(cache.classWidgetEventCount.map(String.init) ?? "нет") / \(cache.classWidgetDuplicateEventCount.map(String.init) ?? "нет")
 
-        """
+        var sections: [String] = [
+            formatReportHeader(report, dateStr: dateStr),
+            formatPerformanceSection(report.performance),
+            formatScheduleCacheSection(report.scheduleCache, byteFormatter: byteFormatter)
+        ]
 
         if !report.storageFootprint.isEmpty {
-            text += "### Хранилище и кэши:\n"
+            var block = "### Хранилище и кэши:\n"
             for item in report.storageFootprint {
                 let suffix = item.isTruncated ? " (неполный подсчёт)" : ""
-                text += "- **\(item.name)**: \(byteFormatter.string(fromByteCount: item.bytes)), файлов: \(item.fileCount)\(suffix)\n"
+                block += "- **\(item.name)**: \(byteFormatter.string(fromByteCount: item.bytes)), файлов: \(item.fileCount)\(suffix)\n"
             }
-            text += "\n"
+            sections.append(block)
         }
 
         if let lastErr = report.lastNetworkError {
             let errDateStr = dateFormatter.string(from: lastErr.timestamp)
-            text += """
+            sections.append("""
             ### ⚠️ Последняя ошибка сети:
             - **Эндпоинт**: \(lastErr.endpoint)
             - **Код ответа**: \(lastErr.statusCode.map { String($0) } ?? "N/A")
             - **Сообщение**: \(lastErr.message)
             - **Время**: \(errDateStr)
 
-            """
+            """)
         }
 
         if !report.metricKitDiagnostics.isEmpty {
-            text += "### 💥 Недавние сбои (MetricKit):\n"
+            var block = "### 💥 Недавние сбои (MetricKit):\n"
             for item in report.metricKitDiagnostics {
                 let diagDateStr = dateFormatter.string(from: item.date)
-                text += "- [\(diagDateStr)] \(item.summary)\n"
+                block += "- [\(diagDateStr)] \(item.summary)\n"
             }
-            text += "\n"
+            sections.append(block)
         }
 
         if !report.recentLogs.isEmpty {
-            text += "### 📋 Последние события:\n"
+            var block = "### 📋 Последние события:\n"
             for log in report.recentLogs.suffix(25) {
-                text += "- \(log)\n"
+                block += "- \(log)\n"
             }
+            sections.append(block)
         }
 
-        return text
+        return sections.joined(separator: "\n")
+    }
+
+    private func formatReportHeader(_ report: DiagnosticReport, dateStr: String) -> String {
+        """
+        ### 📱 Диагностика MyIIS
+        - **Приложение**: \(report.appVersion) (Сборка \(report.buildNumber))
+        - **Bundle ID**: \(report.bundleIdentifier)
+        - **Устройство**: \(report.deviceModel) (\(report.osVersion))
+        - **Локаль**: \(report.locale) | Часовой пояс: \(report.timeZone)
+        - **Время отчета**: \(dateStr)
+        """
+    }
+
+    private func formatPerformanceSection(_ performance: PerformanceSnapshot) -> String {
+        let averageFPS = performance.averageFramesPerSecond
+            .map { String(format: "%.1f", $0) } ?? "N/A"
+        let minimumFPS = performance.minimumFramesPerSecond
+            .map { String(format: "%.1f", $0) } ?? "N/A"
+        return """
+        ### Производительность:
+        - **FPS (средний / минимум)**: \(averageFPS) / \(minimumFPS)
+        - **Оценка пропущенных кадров**: \(performance.totalDroppedFrameEstimate)
+        - **Задержки кадров >= 100 мс**: \(performance.totalHitchCount)
+        - **Блокировки main thread >= 250 мс**: \(performance.mainThreadStallCount)
+        - **Максимальная блокировка main thread**: \(String(format: "%.0f", performance.maximumMainThreadStallMilliseconds)) мс
+        - **Thermal state**: \(performance.thermalState)
+        - **Low Power Mode**: \(performance.isLowPowerModeEnabled ? "on" : "off")
+        """
+    }
+
+    private func formatScheduleCacheSection(
+        _ cache: ScheduleCacheSnapshot,
+        byteFormatter: ByteCountFormatter
+    ) -> String {
+        """
+        ### Кэш расписания:
+        - **Выбранная группа сохранена**: \(cache.hasSelectedGroup ? "да" : "нет")
+        - **API-кэш**: \(byteFormatter.string(fromByteCount: cache.responseCacheBytes)), файлов: \(cache.responseCacheFileCount)
+        - **Виджет сессии (события / дубликаты)**: \(cache.sessionWidgetEventCount.map(String.init) ?? "нет") / \(cache.sessionWidgetDuplicateEventCount.map(String.init) ?? "нет")
+        - **Виджет занятий (события / дубликаты)**: \(cache.classWidgetEventCount.map(String.init) ?? "нет") / \(cache.classWidgetDuplicateEventCount.map(String.init) ?? "нет")
+        """
     }
 
     func exportReportFile() async throws -> URL {
