@@ -48,6 +48,7 @@ struct PinnedSchedulePicker: View {
                                 .padding(.vertical, 10)
                                 .contentShape(Rectangle())
                         }
+                        .accessibilityLabel(viewModel.pinnedGroupMenuTitle(for: group))
                         .accessibilityIdentifier("pinnedGroup_\(group)")
                         .contextMenu { RenameButton() }
                         .renameAction {

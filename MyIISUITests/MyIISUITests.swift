@@ -60,13 +60,7 @@ final class MyIISUITests: XCTestCase {
         attachScheduleScreenshot(app, name: "Schedule group number finder")
         app.buttons["Закрыть"].tap()
         XCTAssertTrue(groupMode.waitForExistence(timeout: 5))
-        for _ in 0 ..< 4 where !app.buttons["schedule.numberFinder.digit.0"].exists {
-            app.swipeUp()
-        }
-        XCTAssertTrue(
-            app.buttons["schedule.numberFinder.digit.0"].waitForExistence(timeout: 5),
-            "An additional pull at the bottom must open the number finder"
-        )
+        openNumberFinderByPullingDown(in: app)
         app.buttons["Закрыть"].tap()
         app.swipeDown()
         app.swipeDown()
@@ -81,6 +75,24 @@ final class MyIISUITests: XCTestCase {
         }
         XCTAssertFalse(app.textFields["schedule.search.field"].exists)
         XCTAssertTrue(scheduleTab.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    private func openNumberFinderByPullingDown(in app: XCUIApplication) {
+        let searchField = app.textFields["schedule.search.field"]
+        let digitZero = app.buttons["schedule.numberFinder.digit.0"]
+        for _ in 0 ..< 3 where !digitZero.exists {
+            guard searchField.exists else { break }
+            let start = app.coordinate(withNormalizedOffset: .zero).withOffset(
+                CGVector(dx: app.frame.midX, dy: searchField.frame.midY)
+            )
+            let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.96))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        XCTAssertTrue(
+            digitZero.waitForExistence(timeout: 5),
+            "Pulling down at the top must open the number finder"
+        )
     }
 
     @MainActor
@@ -118,14 +130,18 @@ final class MyIISUITests: XCTestCase {
         }
         field.typeText("Ilya-3")
         app.alerts.buttons["Save"].tap()
+        if !group.waitForExistence(timeout: 2), picker.exists {
+            picker.tap()
+        }
         XCTAssertTrue(group.waitForExistence(timeout: 5))
-        XCTAssertTrue(group.label.contains("420601 (Ilya-3)"))
+        XCTAssertTrue(group.label.contains("Ilya-3 (420601)"), "Unexpected label: \(group.label)")
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "Pinned group renamed"
         attachment.lifetime = .keepAlways
         add(attachment)
         group.press(forDuration: 1)
-        app.buttons["Rename"].tap()
+        XCTAssertTrue(rename.waitForExistence(timeout: 5))
+        rename.tap()
         let remove = app.alerts.buttons["Remove name"]
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         remove.tap()

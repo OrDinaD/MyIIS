@@ -68,6 +68,7 @@ struct ScheduleSearchSheet: View {
         .accessibilityAction(.escape) { isPresented = false }
         .scrollDismissesKeyboard(.interactively)
         .presentationDetents([.medium, .large])
+        .presentationContentInteraction(.scrolls)
         .presentationDragIndicator(.visible)
         .fullScreenCover(isPresented: $showsNumberFinder) {
             ScheduleGroupNumberFinder(viewModel: viewModel) { group in
