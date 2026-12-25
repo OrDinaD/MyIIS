@@ -41,6 +41,10 @@ extension ScheduleServiceView {
         }
     }
 
+    private var adaptiveDayColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: 340, maximum: 560), spacing: 16, alignment: .top)]
+    }
+
     @ViewBuilder
     private func continuousContent(scrollProxy: ScrollViewProxy) -> some View {
         Group {
@@ -72,27 +76,52 @@ extension ScheduleServiceView {
                     .padding(.vertical, 8)
             }
 
-            ForEach(viewModel.upcomingContinuousDays) { day in
-                continuousDayBlock(day, isPast: false)
-                    .onAppear {
-                        viewModel.loadMoreContinuousDaysIfNeeded(lastVisibleDayID: day.id)
-                    }
+            if horizontalSizeClass == .regular {
+                LazyVGrid(columns: adaptiveDayColumns, alignment: .leading, spacing: 24) {
+                    upcomingContinuousDayItems
+                }
+            } else {
+                upcomingContinuousDayItems
             }
         }
     }
 
+    private var upcomingContinuousDayItems: some View {
+        ForEach(viewModel.upcomingContinuousDays) { day in
+            continuousDayBlock(day, isPast: false)
+                .onAppear {
+                    viewModel.loadMoreContinuousDaysIfNeeded(lastVisibleDayID: day.id)
+                }
+        }
+    }
+
     private func continuousDayBlock(_ day: ScheduleContinuousDay, isPast: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let now = Date()
+        return VStack(alignment: .leading, spacing: 8) {
             Text(viewModel.continuousDayTitle(for: day))
                 .font(.title3.weight(.bold))
-                .foregroundStyle(Calendar.current.isDateInToday(day.date) ? Color.accentColor : (isPast ? .secondary : .primary))
+                .foregroundStyle(day.isToday ? Color.accentColor : (isPast ? .secondary : .primary))
                 .accessibilityAddTraits(.isHeader)
 
             ForEach(day.lessons) { lesson in
+                let isCurrent: Bool = {
+                    guard !isPast else { return false }
+                    if let precomputed = day.isLessonCurrent(lesson, at: now) {
+                        return precomputed
+                    }
+                    return viewModel.isLessonCurrent(lesson, on: day.weekday, for: day.date)
+                }()
+                let progress: Double? = {
+                    guard !isPast else { return nil }
+                    if !day.lessonIntervals.isEmpty {
+                        return day.lessonProgress(lesson, at: now)
+                    }
+                    return viewModel.currentLessonProgress(lesson, on: day.weekday, for: day.date)
+                }()
                 ScheduleLessonCard(
                     lesson: lesson,
-                    isCurrent: isPast ? false : viewModel.isLessonCurrent(lesson, on: day.weekday, for: day.date),
-                    progress: isPast ? nil : viewModel.currentLessonProgress(lesson, on: day.weekday, for: day.date),
+                    isCurrent: isCurrent,
+                    progress: progress,
                     isPast: isPast,
                     isOtherSubgroup: viewModel.isOtherSubgroupLesson(lesson),
                     isTeacherSchedule: viewModel.mode == .teacher,
@@ -135,29 +164,39 @@ extension ScheduleServiceView {
                 .buttonStyle(.plain)
             }
 
-            ForEach(viewModel.displayedDays, id: \.weekday) { day in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(viewModel.dayTitle(for: day))
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .accessibilityAddTraits(.isHeader)
+            if horizontalSizeClass == .regular {
+                LazyVGrid(columns: adaptiveDayColumns, alignment: .leading, spacing: 24) {
+                    byDayItems
+                }
+            } else {
+                byDayItems
+            }
+        }
+    }
 
-                    ForEach(day.lessons) { lesson in
-                        ScheduleLessonCard(
-                            lesson: lesson,
-                            isCurrent: false,
-                            progress: nil,
-                            isPast: false,
-                            isOtherSubgroup: viewModel.isOtherSubgroupLesson(lesson),
-                            isTeacherSchedule: viewModel.mode == .teacher,
-                            weeksText: ScheduleServiceViewModel.weeksBadgeText(for: lesson),
-                            cardDensity: lessonCardDensity(for: lesson),
-                            showsMidPairBreaks: showsMidPairBreaks,
-                            onDetailsTap: {
-                                selectedExamLesson = lesson
-                            }
-                        )
-                    }
+    private var byDayItems: some View {
+        ForEach(viewModel.displayedDays, id: \.weekday) { day in
+            VStack(alignment: .leading, spacing: 8) {
+                Text(viewModel.dayTitle(for: day))
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.primary)
+                    .accessibilityAddTraits(.isHeader)
+
+                ForEach(day.lessons) { lesson in
+                    ScheduleLessonCard(
+                        lesson: lesson,
+                        isCurrent: false,
+                        progress: nil,
+                        isPast: false,
+                        isOtherSubgroup: viewModel.isOtherSubgroupLesson(lesson),
+                        isTeacherSchedule: viewModel.mode == .teacher,
+                        weeksText: ScheduleServiceViewModel.weeksBadgeText(for: lesson),
+                        cardDensity: lessonCardDensity(for: lesson),
+                        showsMidPairBreaks: showsMidPairBreaks,
+                        onDetailsTap: {
+                            selectedExamLesson = lesson
+                        }
+                    )
                 }
             }
         }
@@ -185,8 +224,16 @@ extension ScheduleServiceView {
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
 
-            ForEach(viewModel.upcomingExamDays) { day in
-                examDayBlock(day, isPast: false)
+            if horizontalSizeClass == .regular {
+                LazyVGrid(columns: adaptiveDayColumns, alignment: .leading, spacing: 24) {
+                    ForEach(viewModel.upcomingExamDays) { day in
+                        examDayBlock(day, isPast: false)
+                    }
+                }
+            } else {
+                ForEach(viewModel.upcomingExamDays) { day in
+                    examDayBlock(day, isPast: false)
+                }
             }
         }
     }

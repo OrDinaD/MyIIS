@@ -117,9 +117,42 @@ nonisolated struct ScheduleContinuousDay: Identifiable, Sendable {
     let weekday: StudyWeekday
     let weekNumber: Int
     let lessons: [DisciplineSchedule]
+    let isToday: Bool
+    let lessonIntervals: [String: DateInterval]
+
+    nonisolated init(
+        date: Date,
+        weekday: StudyWeekday,
+        weekNumber: Int,
+        lessons: [DisciplineSchedule],
+        isToday: Bool = false,
+        lessonIntervals: [String: DateInterval] = [:]
+    ) {
+        self.date = date
+        self.weekday = weekday
+        self.weekNumber = weekNumber
+        self.lessons = lessons
+        self.isToday = isToday
+        self.lessonIntervals = lessonIntervals
+    }
 
     var id: String {
         "\(weekday.rawValue)|\(date.timeIntervalSince1970)|\(weekNumber)"
+    }
+
+    nonisolated func isLessonCurrent(_ lesson: DisciplineSchedule, at now: Date = Date()) -> Bool? {
+        guard let interval = lessonIntervals[lesson.id] else { return nil }
+        return now >= interval.start && now <= interval.end
+    }
+
+    nonisolated func lessonProgress(_ lesson: DisciplineSchedule, at now: Date = Date()) -> Double? {
+        guard let interval = lessonIntervals[lesson.id],
+              interval.duration > 0,
+              now >= interval.start,
+              now <= interval.end else {
+            return nil
+        }
+        return min(max(now.timeIntervalSince(interval.start) / interval.duration, 0), 1)
     }
 }
 

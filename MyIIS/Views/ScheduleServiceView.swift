@@ -9,6 +9,8 @@ import SwiftUI
 @MainActor
 struct ScheduleServiceView: View {
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
     @State var viewModel = ScheduleServiceViewModel()
     @State var localScheduleViewModel = LocalScheduleViewModel()
     @AppStorage("enable_beta_sections") private var enableBetaSections = false
@@ -120,6 +122,10 @@ struct ScheduleServiceView: View {
             }
             .onChange(of: otherSubgroupRaw) { _, _ in
                 viewModel.refreshSubgroupPresentation()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                guard newPhase == .active else { return }
+                viewModel.clipPastContinuousDaysIfNeeded(hidePastLessons: hidePastLessons)
             }
             .onChange(of: dateJumpTarget) { _, target in
                 guard let target else { return }

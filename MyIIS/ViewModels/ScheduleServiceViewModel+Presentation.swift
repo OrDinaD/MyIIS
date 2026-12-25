@@ -265,7 +265,7 @@ extension ScheduleServiceViewModel {
     func continuousDayTitle(for day: ScheduleContinuousDay) -> String {
         let dateText = Self.dayDateFormatter.string(from: day.date)
         let weekText = String(format: NSLocalizedString("services_schedule_week_number", comment: ""), day.weekNumber)
-        if Calendar.current.isDateInToday(day.date) {
+        if day.isToday {
             return "\(NSLocalizedString("services_schedule_today_prefix", comment: "")), \(day.weekday.shortTitle), \(dateText), \(weekText)"
         }
         return "\(day.weekday.shortTitle), \(dateText), \(weekText)"

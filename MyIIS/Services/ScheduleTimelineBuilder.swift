@@ -36,7 +36,7 @@ enum ScheduleTimelineBuilder {
             to: start
         ) ?? start
         let end = min(proposedEnd, endBound)
-        let result = buildTimeline(input: input, from: start, through: end)
+        let result = buildTimeline(input: input, from: start, through: end, now: now)
         let nextCursor = calendar.date(byAdding: .day, value: 1, to: end) ?? end
         return Result(
             days: result.days,
@@ -48,9 +48,11 @@ enum ScheduleTimelineBuilder {
     nonisolated static func buildTimeline(
         input: Input,
         from start: Date,
-        through end: Date
+        through end: Date,
+        now: Date = Date()
     ) -> Result {
         let calendar = Calendar.current
+        let todayStart = calendar.startOfDay(for: now)
         let lessonsByWeekday = Dictionary(
             input.orderedDays.map { ($0.weekday, $0.lessons) },
             uniquingKeysWith: { $0 + $1 }
@@ -81,12 +83,15 @@ enum ScheduleTimelineBuilder {
                         && ScheduleServiceViewModel.isLessonScheduledOnContinuousDay(lesson, date: cursor)
                 }
                 if !lessons.isEmpty {
+                    let intervals = makeLessonIntervals(for: lessons, on: cursor, calendar: calendar)
                     generated.append(
                         ScheduleContinuousDay(
                             date: cursor,
                             weekday: weekday,
                             weekNumber: weekNumber,
-                            lessons: lessons
+                            lessons: lessons,
+                            isToday: cursor == todayStart,
+                            lessonIntervals: intervals
                         )
                     )
                 }
@@ -99,6 +104,22 @@ enum ScheduleTimelineBuilder {
             nextCursor: cursor,
             reachedEnd: cursor > endDay
         )
+    }
+
+    nonisolated private static func makeLessonIntervals(
+        for lessons: [DisciplineSchedule],
+        on date: Date,
+        calendar: Calendar
+    ) -> [String: DateInterval] {
+        let pairs: [(String, DateInterval)] = lessons.compactMap { lesson in
+            guard let start = ScheduleServiceViewModel.parse(time: lesson.startLessonTime, on: date, calendar: calendar),
+                  let end = ScheduleServiceViewModel.parse(time: lesson.endLessonTime, on: date, calendar: calendar),
+                  end > start else {
+                return nil
+            }
+            return (lesson.id, DateInterval(start: start, end: end))
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
     }
 
     nonisolated static func timelineEndBound(

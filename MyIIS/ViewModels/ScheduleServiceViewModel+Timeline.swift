@@ -9,6 +9,49 @@ extension ScheduleServiceViewModel {
         appendContinuousChunkIfNeeded()
     }
 
+    /// Trims elapsed days after returning to the foreground across midnight
+    /// and keeps `isToday` fresh without forcing a full schedule reload.
+    func clipPastContinuousDaysIfNeeded(now: Date = Date(), hidePastLessons: Bool) {
+        guard displayMode == .continuous, !continuousTimelineDays.isEmpty else { return }
+        let calendar = Calendar.current
+        let todayStart = calendar.startOfDay(for: now)
+
+        var updated: [ScheduleContinuousDay] = []
+        updated.reserveCapacity(continuousTimelineDays.count)
+        var didChange = false
+
+        for day in continuousTimelineDays {
+            let dayStart = calendar.startOfDay(for: day.date)
+            if hidePastLessons, dayStart < todayStart {
+                didChange = true
+                continue
+            }
+            let expectedIsToday = (dayStart == todayStart)
+            if day.isToday != expectedIsToday {
+                didChange = true
+                updated.append(
+                    ScheduleContinuousDay(
+                        date: day.date,
+                        weekday: day.weekday,
+                        weekNumber: day.weekNumber,
+                        lessons: day.lessons,
+                        isToday: expectedIsToday,
+                        lessonIntervals: day.lessonIntervals
+                    )
+                )
+            } else {
+                updated.append(day)
+            }
+        }
+
+        if didChange {
+            continuousTimelineDays = updated
+        }
+        if hidePastLessons, continuousTimelineDays.count <= 4, !isContinuousEndReached {
+            appendContinuousChunkIfNeeded()
+        }
+    }
+
     /// Prepares the lazy timeline around a user-selected date and returns the
     /// closest day containing lessons so ScrollViewReader can reveal it without blocking the UI.
     func prepareContinuousTimeline(around requestedDate: Date) async -> String? {
