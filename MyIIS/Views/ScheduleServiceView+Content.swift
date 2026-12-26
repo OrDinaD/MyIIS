@@ -6,14 +6,16 @@ extension ScheduleServiceView {
     @ViewBuilder
     var scheduleHeaderInfoBar: some View {
         if let subtitle = viewModel.scheduleHeaderSubtitle {
-            HStack(alignment: .center, spacing: 10) {
-                Text(subtitle)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-
-                Spacer(minLength: 4)
+            ViewThatFits(in: .horizontal) {
+                Text(verbatim: "🎓 \(subtitle.standard)").fixedSize()
+                Text(subtitle.standard).fixedSize()
+                Text(subtitle.compact).fixedSize()
+                Text(subtitle.standard).fixedSize(horizontal: false, vertical: true)
             }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(Text(subtitle.standard))
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
             .padding(.vertical, 4)
         }

@@ -23,12 +23,15 @@ extension ScheduleServiceViewModel {
         return formatter
     }()
 
-    private static let examPeriodFormatter: DateFormatter = {
-        let formatter = DateFormatter()
+    private static let examPeriodFormatter = makeExamFormatter(template: "yMMMd")
+    private static let compactExamPeriodFormatter = makeExamFormatter(template: "yyMMdd")
+
+    private static func makeExamFormatter(template: String) -> DateIntervalFormatter {
+        let formatter = DateIntervalFormatter()
         formatter.locale = .autoupdatingCurrent
-        formatter.setLocalizedDateFormatFromTemplate("dMMMMyyyy")
+        formatter.dateTemplate = template
         return formatter
-    }()
+    }
 
     var weekFilters: [StudyWeekFilter] {
         if isSchedulePublicationPending { return [] }
@@ -331,15 +334,15 @@ extension ScheduleServiceViewModel {
             && !upcomingContinuousDays.contains { calendar.isDateInToday($0.date) }
     }
 
-    var scheduleHeaderSubtitle: String? {
-        if displayMode == .exams {
-            let title = NSLocalizedString("services_schedule_exams_short", comment: "")
-            if let examPeriodText {
-                return "🎓 \(title) · \(examPeriodText)"
-            }
-            return "🎓 \(title)"
+    var scheduleHeaderSubtitle: (standard: String, compact: String)? {
+        guard displayMode == .exams else { return nil }
+        let title = NSLocalizedString("services_schedule_exams_short", comment: "")
+        guard let start = schedule?.startExamsDate, let end = schedule?.endExamsDate, start <= end else {
+            return (title, title)
         }
-        return nil
+        let period = Self.examPeriodFormatter.string(from: start, to: end)
+        let compact = Self.compactExamPeriodFormatter.string(from: start, to: end)
+        return ("\(title) · \(period)", "\(title) · \(compact)")
     }
 }
 
@@ -351,14 +354,6 @@ private extension ScheduleServiceViewModel {
         let rangeEnd = schedule.endDate
         guard let rangeStart, let rangeEnd else { return nil }
         return "\(Self.dateFormatter.string(from: rangeStart)) – \(Self.dateFormatter.string(from: rangeEnd))"
-    }
-
-    var examPeriodText: String? {
-        guard let schedule else { return nil }
-        let rangeStart = schedule.startExamsDate
-        let rangeEnd = schedule.endExamsDate
-        guard let rangeStart, let rangeEnd else { return nil }
-        return "\(Self.examPeriodFormatter.string(from: rangeStart)) – \(Self.examPeriodFormatter.string(from: rangeEnd))"
     }
 }
 
