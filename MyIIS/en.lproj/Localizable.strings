@@ -928,3 +928,5 @@
 "rooms_source" = "Based on the BSUIR timetable. Actual occupancy may vary.";
 "rooms_unavailable" = "Could not check room availability. Try again in a few minutes.";
 "comparison_free" = "Free";
+"directory_teachers" = "Teachers";
+"directory_prompt" = "Group, teacher or department";

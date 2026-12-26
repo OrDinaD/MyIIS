@@ -15,7 +15,11 @@ extension ScheduleServiceViewModel {
     }
 
     var filteredGroups: [StudyGroup] {
-        let needle = debouncedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        matchingGroups(for: debouncedQuery)
+    }
+
+    func matchingGroups(for query: String) -> [StudyGroup] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else {
             return prioritizedGroups(groups)
         }
@@ -29,7 +33,9 @@ extension ScheduleServiceViewModel {
 
             let isExact = compactName == compactNeedle || normalizedName == normalizedNeedle
             let isPrefix = compactName.hasPrefix(compactNeedle) || normalizedName.hasPrefix(normalizedNeedle)
-            let isSubstring = compactName.contains(compactNeedle) || normalizedName.contains(normalizedNeedle) || normalizedSpec.contains(normalizedNeedle)
+            let alias = pinnedGroupAliases[group.name]?.localizedCaseInsensitiveContains(needle) == true
+            let isSubstring = compactName.contains(compactNeedle) || normalizedName.contains(normalizedNeedle)
+                || normalizedSpec.contains(normalizedNeedle) || alias
             let isFuzzy = ScheduleSearchMatcher.isFuzzyMatch(needle: compactNeedle, text: compactName)
                 || ScheduleSearchMatcher.isFuzzyMatch(needle: normalizedNeedle, text: normalizedName)
 

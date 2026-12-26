@@ -6,10 +6,12 @@ struct ScheduleSearchSheet: View {
     @Binding var isPresented: Bool
     var onSelectGroup: ((StudyGroup) -> Void)?
     var onSelectTeacher: ((ScheduleEmployeeDirectoryEntry) -> Void)?
-    @State private var showsAllGroups = false
+    @State private var scope = ScheduleLookupMode.teacher
+    @State private var query = ""
+    @State private var results = ScheduleDirectoryResults()
+    @State private var loading = true
+    @State private var errorMessage: String?
     @State private var showsNumberFinder = false
-    @State private var pullProgress: CGFloat = 0
-    @FocusState private var searchFocused: Bool
     @State private var renamingPinnedGroupName: String?
     @State private var pinnedGroupAliasDraft = ""
 
@@ -30,53 +32,85 @@ struct ScheduleSearchSheet: View {
     }
 
     var body: some View {
-        ScheduleObservedScrollView(threshold: .pulledDown(100), onCrossThreshold: {
-            if viewModel.mode == .group, !showsNumberFinder {
-                searchFocused = false
-                showsNumberFinder = true
-            }
-        }, onProgress: { progress in
-            if viewModel.mode == .group { pullProgress = progress }
-        }, content: {
-            VStack(spacing: 20) {
-                if viewModel.mode == .group {
-                    ZStack {
-                        Circle().stroke(Color.secondary.opacity(0.15), lineWidth: 3)
-                        Circle().trim(from: 0, to: pullProgress)
-                            .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                        Image(systemName: "number").font(.caption)
+        List {
+            if query.nilIfBlank == nil {
+                Picker(NSLocalizedString("services_schedule_search_title", comment: ""), selection: $scope) {
+                    ForEach(ScheduleLookupMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
                     }
-                    .frame(width: 28, height: 28)
-                    .opacity(pullProgress)
-                    .frame(height: 28 * pullProgress)
-                    .accessibilityHidden(true)
                 }
-                searchField
-                searchControls
-                if viewModel.mode == .group {
-                    numberFinderEntry
+                .pickerStyle(.segmented)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                if scope == .group {
+                    Button {
+                        showsNumberFinder = true
+                    } label: {
+                        Label(ScheduleSearchCopy.text("number_finder"), systemImage: "number")
+                    }
+                    .accessibilityIdentifier("schedule.numberFinder.open")
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 22)
-            .padding(.bottom, 24)
-        })
-        .sensoryFeedback(.selection, trigger: Int(pullProgress * 4))
-        .sensoryFeedback(.success, trigger: showsNumberFinder)
-        .background(Color(uiColor: .systemGroupedBackground))
-        .accessibilityAction(.escape) { isPresented = false }
-        .scrollDismissesKeyboard(.interactively)
-        .presentationDetents([.medium, .large])
-        .presentationContentInteraction(.scrolls)
-        .presentationDragIndicator(.visible)
-        .fullScreenCover(isPresented: $showsNumberFinder) {
-            ScheduleGroupNumberFinder(viewModel: viewModel) { group in
-                isPresented = false
-                selectGroup(group)
+
+            if loading {
+                ProgressView(ScheduleSearchCopy.text("loading_directory"))
+                    .listRowBackground(Color.clear)
+            } else if let errorMessage {
+                Section {
+                    Text(errorMessage).foregroundStyle(.secondary)
+                    Button(ScheduleSearchCopy.text("retry")) { Task { await load(force: true) } }
+                }
+            }
+            if query.nilIfBlank != nil {
+                if results.teachers.isEmpty, results.groups.isEmpty, !loading, errorMessage == nil {
+                    ContentUnavailableView.search(text: query)
+                        .listRowBackground(Color.clear)
+                }
+                if query.first?.isNumber == true {
+                    groupSection("schedule_all_groups_header", results.groups)
+                }
+                teacherSection("directory_teachers", results.teachers)
+                if query.first?.isNumber != true {
+                    groupSection("schedule_all_groups_header", results.groups)
+                }
+            } else if scope == .teacher {
+                if !loading, errorMessage == nil, viewModel.employees.isEmpty {
+                    ServiceEmptyState(text: NSLocalizedString("services_schedule_employees_empty", comment: ""))
+                }
+                teacherSection("schedule_pinned_header", results.pinnedTeachers)
+                teacherSection("schedule_recents_header", results.recentTeachers)
+                teacherSection("directory_teachers", results.teachers)
+            } else {
+                if !loading, errorMessage == nil, viewModel.groups.isEmpty {
+                    ServiceEmptyState(text: NSLocalizedString("services_schedule_groups_empty", comment: ""))
+                }
+                groupSection("schedule_pinned_header", results.pinnedGroups)
+                groupSection("schedule_recents_header", results.recentGroups)
+                groupSection("schedule_all_groups_header", results.groups)
             }
         }
-        .task { await viewModel.loadDirectoryIfNeeded(force: false) }
+        .listStyle(.insetGrouped)
+        .navigationTitle(NSLocalizedString("services_schedule_search_title", comment: ""))
+        .searchable(text: $query, prompt: Text(NSLocalizedString("directory_prompt", comment: "")))
+        .scrollDismissesKeyboard(.interactively)
+        .refreshable { await load(force: true) }
+        .fullScreenCover(isPresented: $showsNumberFinder) {
+            ScheduleGroupNumberFinder(viewModel: viewModel, onSelect: selectGroup)
+        }
+        .task { await load(force: false) }
+        .onChange(of: viewModel.employees) { updateResults() }
+        .onChange(of: viewModel.groups) { updateResults() }
+        .task(id: query) {
+            if query.nilIfBlank != nil {
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+            guard !Task.isCancelled else { return }
+            updateResults()
+        }
+        .onChange(of: viewModel.pinnedGroupNames) { updateResults() }
+        .onChange(of: viewModel.pinnedTeachers) { updateResults() }
+        .onChange(of: viewModel.recentTeachers) { updateResults() }
+        .onChange(of: viewModel.recentGroupNames) { updateResults() }
         .alert(
             NSLocalizedString("schedule_group_alias_title", value: "Название группы", comment: ""),
             isPresented: isGroupAliasEditorPresented
@@ -114,131 +148,81 @@ struct ScheduleSearchSheet: View {
         }
     }
 
+    @ViewBuilder
+    private func teacherSection(_ key: String, _ teachers: [ScheduleEmployeeDirectoryEntry]) -> some View {
+        if !teachers.isEmpty {
+            Section(NSLocalizedString(key, comment: "")) {
+                ForEach(teachers) { employee in
+                    ScheduleTeacherRow(
+                        employee: employee,
+                        isPinned: viewModel.isTeacherPinned(employee.urlId ?? ""),
+                        onSelect: selectTeacher,
+                        onTogglePin: viewModel.togglePinnedTeacher
+                    )
+                    .listRowInsets(EdgeInsets())
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func groupSection(_ key: String, _ groups: [StudyGroup]) -> some View {
+        if !groups.isEmpty {
+            Section(NSLocalizedString(key, comment: "")) {
+                ForEach(groups, id: \.name) { group in
+                    ScheduleGroupSearchRow(
+                        group: group,
+                        alias: viewModel.pinnedGroupAlias(for: group.name),
+                        isAccountGroup: viewModel.accountGroupName == group.name,
+                        isPinned: viewModel.isGroupPinned(group.name),
+                        onSelect: { selectGroup(group) },
+                        onTogglePin: { viewModel.togglePinnedGroup(group) },
+                        onRename: { beginRenamingPinnedGroup(group.name) }
+                    )
+                    .listRowInsets(EdgeInsets())
+                }
+            }
+        }
+    }
+
     private func selectGroup(_ group: StudyGroup) {
+        isPresented = false
         if let onSelectGroup {
             onSelectGroup(group)
         } else {
+            viewModel.hasLoadedInitialData = true
+            viewModel.prepareForAPISource()
+            viewModel.dataSource = .api
             Task { await viewModel.loadGroup(group.name) }
         }
     }
 
     private func selectTeacher(_ teacher: ScheduleEmployeeDirectoryEntry) {
+        isPresented = false
         if let onSelectTeacher {
             onSelectTeacher(teacher)
         } else {
+            viewModel.hasLoadedInitialData = true
+            viewModel.prepareForAPISource()
+            viewModel.dataSource = .api
             Task { await viewModel.loadEmployee(teacher) }
         }
     }
 
-    private var searchField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            TextField(
-                ScheduleSearchCopy.text(viewModel.mode == .group ? "find_group" : "find_teacher"),
-                text: $viewModel.query
-            )
-            .focused($searchFocused)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(.search)
-            .accessibilityIdentifier("schedule.search.field")
-            if !viewModel.query.isEmpty {
-                Button { viewModel.query = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(ScheduleSearchCopy.text("clear_search"))
-            }
-        }
-        .font(.body)
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
-        .frame(minHeight: 50)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+    private func updateResults() {
+        results = viewModel.directoryResults(query: query)
     }
 
-    private var numberFinderEntry: some View {
-        Button {
-            searchFocused = false
-            showsNumberFinder = true
-        } label: {
-            VStack(spacing: 8) {
-                Text("0 0 0 0 0 0")
-                    .font(.title2.monospacedDigit())
-                    .accessibilityHidden(true)
-                Text(ScheduleSearchCopy.text("number_finder"))
-                    .font(.subheadline)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(ScheduleSearchCopy.text("pull_hint"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, minHeight: 120)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("schedule.numberFinder.open")
-    }
-
-    private var searchControls: some View {
-        VStack(spacing: 12) {
-            Picker(
-                NSLocalizedString("services_schedule_search_title", value: "Поиск расписания", comment: ""),
-                selection: $viewModel.mode
-            ) {
-                Text(NSLocalizedString("services_schedule_mode_group", comment: "")).tag(ScheduleLookupMode.group)
-                Text(NSLocalizedString("services_schedule_mode_teacher", comment: "")).tag(ScheduleLookupMode.teacher)
-            }
-            .pickerStyle(.segmented)
-
-            if viewModel.mode == .group ? viewModel.groups.isEmpty : viewModel.employees.isEmpty {
-                ScheduleDirectoryStatus(viewModel: viewModel)
-            } else if viewModel.mode == .group {
-                ScheduleSuggestionsView(
-                    groups: viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ? viewModel.groups : viewModel.filteredGroups,
-                    pinnedGroupNames: viewModel.pinnedGroupNames,
-                    pinnedGroupAliases: viewModel.pinnedGroupAliases,
-                    recentGroupNames: viewModel.recentGroupNames,
-                    accountGroupName: viewModel.accountGroupName,
-                    isSearching: !viewModel.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                    showsAllGroups: showsAllGroups,
-                    onSelect: { group in
-                        isPresented = false
-                        selectGroup(group)
-                    },
-                    onTogglePin: { group in
-                        viewModel.togglePinnedGroup(group)
-                    },
-                    onRenamePinnedGroup: { group in
-                        beginRenamingPinnedGroup(group.name)
-                    },
-                    onShowAllGroups: {
-                        showsAllGroups = true
-                    }
-                )
-            } else {
-                ScheduleTeacherSuggestionsView(
-                    employees: viewModel.filteredEmployees,
-                    pinnedTeachers: viewModel.pinnedTeachers,
-                    recentTeachers: viewModel.recentTeachers,
-                    isWaitingForQuery: viewModel.isTeacherSearchQueryTooShort,
-                    onSelect: { employee in
-                        isPresented = false
-                        selectTeacher(employee)
-                    },
-                    onTogglePin: { employee in
-                        viewModel.togglePinnedTeacher(employee)
-                    }
-                )
-            }
-        }
+    private func load(force: Bool) async {
+        loading = true
+        errorMessage = nil
+        updateResults()
+        async let teachers = viewModel.loadCatalogTeachers(force: force)
+        async let groups = viewModel.loadCatalogGroups(force: force)
+        let errors = await [teachers, groups]
+        guard !Task.isCancelled else { return }
+        errorMessage = errors.compactMap { $0 }.first
+        loading = false
+        updateResults()
     }
 }

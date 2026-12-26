@@ -18,6 +18,20 @@ struct ScheduleEmployeeDirectoryEntry: Decodable, Identifiable, Hashable {
     let id: Int
     let urlId: String?
     let fio: String?
+    var academicDepartment: [String]?
+
+    var directoryName: String {
+        let parts = [lastName, firstName, middleName].compactMap { $0?.nilIfBlank }
+        return parts.count >= 2 ? parts.joined(separator: " ") : displayName
+    }
+
+    var departmentTitle: String? {
+        academicDepartment?.compactMap { $0.nilIfBlank }.joined(separator: " · ").nilIfBlank
+    }
+
+    var qualifications: String? {
+        [degree, rank].compactMap { $0?.nilIfBlank }.joined(separator: ", ").nilIfBlank
+    }
 
     var displayName: String {
         if let fio, !fio.isEmpty {

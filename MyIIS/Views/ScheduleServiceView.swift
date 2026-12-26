@@ -193,7 +193,7 @@ struct ScheduleServiceView: View {
             )
         }
         .errorAlert($viewModel.noticeMessage, title: NSLocalizedString("services_schedule_title", comment: ""))
-        .sheet(isPresented: $isSearchSheetPresented) {
+        .navigationDestination(isPresented: $isSearchSheetPresented) {
             ScheduleSearchSheet(viewModel: viewModel, isPresented: $isSearchSheetPresented)
         }
         .sheet(isPresented: $isFreeAuditoriesPresented) {

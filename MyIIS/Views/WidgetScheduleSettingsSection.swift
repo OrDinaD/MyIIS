@@ -51,7 +51,7 @@ struct WidgetScheduleSettingsSection: View {
         } footer: {
             Text("По умолчанию — группа вашего аккаунта. Выбранная группа или преподаватель закреплены для виджетов и не меняются при просмотре других расписаний.")
         }
-        .sheet(isPresented: $isSelecting) {
+        .fullScreenCover(isPresented: $isSelecting) {
             NavigationStack {
                 ScheduleSearchSheet(
                     viewModel: pickerModel,

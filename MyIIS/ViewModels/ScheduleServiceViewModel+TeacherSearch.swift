@@ -49,12 +49,12 @@ extension ScheduleServiceViewModel {
         return Array(result.prefix(8))
     }
 
-    private func matchingEmployees(for query: String, limit: Int) -> [ScheduleEmployeeDirectoryEntry] {
+    func matchingEmployees(for query: String, limit: Int) -> [ScheduleEmployeeDirectoryEntry] {
         let tokens = normalizedSearchTokens(from: query)
         guard !tokens.isEmpty else { return [] }
 
         let scored = employees.compactMap { employee -> (employee: ScheduleEmployeeDirectoryEntry, rank: Int)? in
-            let normalizedFio = ScheduleSearchMatcher.normalizeSearchString(employee.displayName)
+            let normalizedFio = ScheduleSearchMatcher.normalizeSearchString(employee.directoryName)
             let employeeTokens = ScheduleSearchMatcher.tokens(from: normalizedFio)
 
             // Exact match
@@ -78,11 +78,17 @@ extension ScheduleServiceViewModel {
                 return (employee, rank)
             }
 
+            if let title = employee.departmentTitle {
+                let departments = ScheduleSearchMatcher.normalizeSearchString(title)
+                if tokens.allSatisfy({ departments.contains($0) || normalizedFio.contains($0) }) {
+                    return (employee, 5)
+                }
+            }
             // Fuzzy match
             if tokens.allSatisfy({ token in
                 employeeTokens.contains { ScheduleSearchMatcher.isFuzzyMatch(needle: token, text: $0) }
             }) {
-                return (employee, 5)
+                return (employee, 6)
             }
 
             return nil
@@ -91,7 +97,7 @@ extension ScheduleServiceViewModel {
         return scored
             .sorted { lhs, rhs in
                 if lhs.rank != rhs.rank { return lhs.rank < rhs.rank }
-                return lhs.employee.displayName.localizedCaseInsensitiveCompare(rhs.employee.displayName) == .orderedAscending
+                return lhs.employee.directoryName.localizedCaseInsensitiveCompare(rhs.employee.directoryName) == .orderedAscending
             }
             .prefix(limit)
             .map(\.employee)
