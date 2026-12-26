@@ -21,17 +21,15 @@ class AuthenticationService: ObservableObject {
     private let apiService: APIService
     private let logService: LogService
     private let credentialStore = CredentialStore.shared
-    private static let cachedUserDefaultsKey = "MyIIS.cachedUser"
+    private static let cachedUserDefaultsKey = CredentialStore.usesTestStorage ? "MyIIS.tests.cachedUser" : "MyIIS.cachedUser"
     private var token: String?
     private let allowSessionRestore: Bool
     private var sessionExpirationObservationTask: Task<Void, Never>?
     private var sessionRecoveryTask: Task<Bool, Never>?
     private static let isRunningInPreviews =
         ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
-    private static let isRunningUnitTests =
-        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-    private static let isRunningUITests =
-        ProcessInfo.processInfo.arguments.contains("-ui_testing") || ProcessInfo.processInfo.arguments.contains("-UITesting")
+    private static let isRunningUnitTests = CredentialStore.isUnitTestHost
+    private static let isRunningUITests = CredentialStore.isUITestHost
     private static let isRunningScreenshotTests =
         isRunningUITests && ProcessInfo.processInfo.environment["UI_SCREENSHOT_MODE"] == "1"
 
@@ -88,27 +86,6 @@ class AuthenticationService: ObservableObject {
         }
     }
 
-    func checkServerStatus() async -> Bool {
-        do {
-            let url = NetworkSecurityPolicy.iisBaseURL
-                .appendingPathComponent("api")
-                .appendingPathComponent("v1")
-                .appendingPathComponent("faculties")
-            let request = URLRequest(
-                url: url,
-                cachePolicy: .reloadIgnoringLocalCacheData,
-                timeoutInterval: 5.0
-            )
-            let (_, response) = try await URLSession.shared.data(for: request)
-            if let httpResponse = response as? HTTPURLResponse {
-                return (200 ... 299).contains(httpResponse.statusCode)
-            }
-            return false
-        } catch {
-            return false
-        }
-    }
-
     @discardableResult
     func login(
         username: String,
@@ -116,7 +93,7 @@ class AuthenticationService: ObservableObject {
         persistCredentials: Bool = true,
         isSilent: Bool = false
     ) async -> Bool {
-        logService.log("Attempting to log in user: \(username)")
+        guard !isLoading else { return false }
         isLoading = true
         let hasCachedSession = isSilent && currentUser != nil
         isSessionReady = hasCachedSession
@@ -217,7 +194,9 @@ class AuthenticationService: ObservableObject {
         }
 
         cacheUser(user)
-        MyIISDataStore.update(userGroup: user.education.group)
+        if !CredentialStore.usesTestStorage {
+            MyIISDataStore.update(userGroup: user.education.group)
+        }
 
         if persistCredentials {
             do {
@@ -229,7 +208,9 @@ class AuthenticationService: ObservableObject {
         }
 
         logService.log("✅ User profile loaded: \(user.fullName)")
-        AcademicChangeNotificationService.shared.checkWhenAppBecomesActive()
+        if !CredentialStore.usesTestStorage {
+            AcademicChangeNotificationService.shared.checkWhenAppBecomesActive()
+        }
     }
 
     private func handleLoginAPIError(
@@ -389,7 +370,7 @@ class AuthenticationService: ObservableObject {
                 )
             } catch {
                 self.logService.log("⚠️ Failed to access credentials for session recovery: \(error.localizedDescription)")
-                self.requireInteractiveLoginAfterSessionExpiry()
+                self.isSessionReady = self.currentUser != nil
                 return false
             }
         }
@@ -423,7 +404,9 @@ class AuthenticationService: ObservableObject {
             )
         ).localizedDescription
         clearCachedUser()
-        NetworkSecurityPolicy.removeCookies(forHost: NetworkSecurityPolicy.iisHost)
+        if !CredentialStore.usesTestStorage {
+            NetworkSecurityPolicy.removeCookies(forHost: NetworkSecurityPolicy.iisHost)
+        }
         AppRouter.shared.resetForLogout()
     }
 
@@ -437,6 +420,12 @@ class AuthenticationService: ObservableObject {
         self.isSessionReady = false
         self.isRestoringSession = false
         APIService.resetDemoMode()
+        if CredentialStore.usesTestStorage {
+            clearCachedUser()
+            try? credentialStore.clear()
+            AppRouter.shared.resetForLogout()
+            return
+        }
         OfflineDataStatus.shared.reset()
         APIService.clearResponseCache()
         NetworkSecurityPolicy.removeCookies(forHost: NetworkSecurityPolicy.iisHost)

@@ -6,6 +6,9 @@ final class CredentialStoreTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
+        guard CredentialStore.usesTestStorage else {
+            throw CredentialStoreError.unexpectedStatus(errSecParam)
+        }
         do {
             try CredentialStore.shared.clear()
         } catch CredentialStoreError.unexpectedStatus(let status) where status == errSecMissingEntitlement {
@@ -14,6 +17,7 @@ final class CredentialStoreTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        guard CredentialStore.usesTestStorage else { return }
         do {
             try CredentialStore.shared.clear()
         } catch {

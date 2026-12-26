@@ -116,6 +116,21 @@ final class AuthenticationServiceTests: XCTestCase {
         XCTAssertTrue(authService.isSessionReady)
     }
 
+    func testSilentLoginPreservesAccountOnUnconfirmedRejection() async {
+        for status in [401, 403, 504] {
+            let service = makeAuthenticationService { request in
+                let response = HTTPURLResponse(
+                    url: try XCTUnwrap(request.url), statusCode: status, httpVersion: nil, headerFields: nil
+                )
+                return (try XCTUnwrap(response), Data("<html>Gateway</html>".utf8))
+            }
+            service.currentUser = .mock
+            await service.login(username: "123456", password: "password", persistCredentials: false, isSilent: true)
+            XCTAssertNotNil(service.currentUser)
+            XCTAssertTrue(service.isSessionReady)
+        }
+    }
+
     func testSilentLoginClearsCachedSessionWhenCredentialsAreRejected() async {
         let authService = makeAuthenticationService { request in
             (
@@ -125,7 +140,7 @@ final class AuthenticationServiceTests: XCTestCase {
                     httpVersion: nil,
                     headerFields: nil
                 )!,
-                Data()
+                Data(#"{"error":"BAD_CREDENTIALS"}"#.utf8)
             )
         }
         authService.currentUser = .mock

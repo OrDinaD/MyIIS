@@ -6,10 +6,8 @@ struct FirstLaunchView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
-    @State private var loginViewModel = LoginViewModel()
     @State private var stage: Stage = .choices
     @State private var introPhase: IntroPhase
-    @FocusState private var focusedField: LoginField?
 
     let showsControls: Bool
     let onContinueWithoutAccount: () -> Void
@@ -35,11 +33,6 @@ struct FirstLaunchView: View {
         case login
     }
 
-    private enum LoginField {
-        case username
-        case password
-    }
-
     private static let appIconImage: UIImage? = {
         guard let url = Bundle.main.url(
             forResource: "Default-iOS-Default-1024x1024@1x",
@@ -53,7 +46,7 @@ struct FirstLaunchView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let contentWidth = min(max(proxy.size.width - 64, 280), 340)
+            let contentWidth = min(max(proxy.size.width - 40, 0), 340)
             let isInterfaceVisible = introPhase == .ready
 
             ZStack {
@@ -91,12 +84,11 @@ struct FirstLaunchView: View {
                 welcomeBackground
             }
         }
-        .overlay(alignment: .topLeading) {
+        .safeAreaInset(edge: .top, alignment: .leading, spacing: 0) {
             if stage == .login, introPhase == .ready {
                 backButton
-                    .padding(.top, 8)
-                    .padding(.leading, 12)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .padding(.leading, 16)
+                    .padding(.top, 4)
             }
         }
         .task(id: introPhase) {
@@ -106,7 +98,6 @@ struct FirstLaunchView: View {
             skipIntro()
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.12), value: stage)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: loginViewModel.errorMessage)
         .reduceMotionSensitive()
     }
 }
@@ -136,23 +127,8 @@ private extension FirstLaunchView {
             .frame(width: availableWidth)
             .frame(minHeight: availableHeight)
         } else {
-            ScrollView {
-                VStack(spacing: 0) {
-                    appIcon
-                        .frame(width: 104, height: 104)
-                        .padding(.top, 20)
-
-                    loginForm
-                        .frame(width: contentWidth)
-                        .padding(.top, 24)
-                        .padding(.bottom, 32)
-                }
+            LoginView(isWelcome: true)
                 .frame(width: availableWidth)
-                .frame(minHeight: availableHeight)
-            }
-            .frame(width: availableWidth)
-            .scrollDismissesKeyboard(.interactively)
-            .scrollIndicators(.hidden)
         }
     }
 
@@ -275,7 +251,6 @@ private extension FirstLaunchView {
     private var choices: some View {
         VStack(spacing: 14) {
             Button {
-                focusedField = nil
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.12)) {
                     stage = .login
                 }
@@ -297,183 +272,8 @@ private extension FirstLaunchView {
         }
     }
 
-    private var loginForm: some View {
-        VStack(spacing: 16) {
-            VStack(spacing: 16) {
-                loginFields
-
-                if let errorMessage = loginViewModel.errorMessage {
-                    errorBanner(errorMessage)
-                        .transition(.move(edge: .top).combined(with: .opacity))
-                }
-
-                signInButton
-                serverStatus
-            }
-            .padding(20)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .stroke(Color.white.opacity(colorScheme == .dark ? 0.12 : 0.42), lineWidth: 1)
-            }
-            .shadow(color: Color.indigo.opacity(0.14), radius: 24, y: 14)
-
-            Text(NSLocalizedString("login_disclaimer", comment: ""))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 12)
-        }
-        .disabled(loginViewModel.isLoading)
-        .overlay {
-            if loginViewModel.isLoading {
-                loadingOverlay
-            }
-        }
-    }
-
-    private var loginFields: some View {
-        VStack(spacing: 14) {
-            TextField(
-                NSLocalizedString("login_username_placeholder", comment: ""),
-                text: $loginViewModel.username
-            )
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled(true)
-            .textContentType(.username)
-            .submitLabel(.next)
-            .focused($focusedField, equals: .username)
-            .onSubmit {
-                focusedField = .password
-            }
-            .welcomeTextFieldStyle()
-            .accessibilityLabel(NSLocalizedString("login_username_label", comment: ""))
-            .accessibilityIdentifier("usernameField")
-
-            SecureField(
-                NSLocalizedString("login_password_placeholder", comment: ""),
-                text: $loginViewModel.password
-            )
-            .textContentType(.password)
-            .submitLabel(.go)
-            .focused($focusedField, equals: .password)
-            .onSubmit {
-                submitLogin()
-            }
-            .welcomeTextFieldStyle()
-            .accessibilityLabel(NSLocalizedString("login_password_label", comment: ""))
-            .accessibilityIdentifier("passwordField")
-        }
-    }
-
-    private var signInButton: some View {
-        Button(action: submitLogin) {
-            HStack(spacing: 10) {
-                if loginViewModel.isServerActive == nil {
-                    ProgressView()
-                        .controlSize(.small)
-                }
-
-                Text(NSLocalizedString("login_button", comment: ""))
-                    .font(.headline)
-            }
-            .frame(maxWidth: .infinity, minHeight: 50)
-        }
-        .welcomePrimaryButtonStyle()
-        .disabled(loginViewModel.isServerActive != true)
-        .accessibilityIdentifier("loginButton")
-    }
-
-    private var serverStatus: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: serverStatusIcon)
-                    .foregroundStyle(serverStatusColor)
-                    .symbolEffect(.pulse, isActive: loginViewModel.isServerActive != false)
-                    .accessibilityHidden(true)
-
-                Text(serverStatusTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-
-                Spacer(minLength: 8)
-
-                if loginViewModel.isServerActive != true {
-                    Button {
-                        loginViewModel.checkServerStatus()
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .frame(width: 32, height: 32)
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(NSLocalizedString("first_launch_server_retry", comment: ""))
-                }
-            }
-
-            if loginViewModel.isServerActive == false {
-                Text(NSLocalizedString("first_launch_server_unavailable_message", comment: ""))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button(action: onContinueWithoutAccount) {
-                    Text(NSLocalizedString("first_launch_continue_guest", comment: ""))
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .welcomeSecondaryButtonStyle()
-                .accessibilityIdentifier("serverUnavailableGuestButton")
-            }
-        }
-        .padding(14)
-        .background(serverStatusColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(serverStatusColor.opacity(0.2), lineWidth: 1)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var serverStatusTitle: String {
-        switch loginViewModel.isServerActive {
-        case true:
-            return NSLocalizedString("first_launch_server_available", comment: "")
-        case false:
-            return NSLocalizedString("first_launch_server_unavailable", comment: "")
-        case nil:
-            return NSLocalizedString("first_launch_server_checking", comment: "")
-        }
-    }
-
-    private var serverStatusIcon: String {
-        switch loginViewModel.isServerActive {
-        case true:
-            return "network"
-        case false:
-            return "xmark.circle.fill"
-        case nil:
-            return "network"
-        }
-    }
-
-    private var serverStatusColor: Color {
-        switch loginViewModel.isServerActive {
-        case true:
-            return .green
-        case false:
-            return .red
-        case nil:
-            return .orange
-        }
-    }
-
     private var backButton: some View {
         Button {
-            focusedField = nil
             withAnimation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.1)) {
                 stage = .choices
             }
@@ -486,37 +286,6 @@ private extension FirstLaunchView {
         .accessibilityLabel(NSLocalizedString("common_back", value: "Назад", comment: ""))
     }
 
-    private var loadingOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.08)
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-
-            ProgressView(NSLocalizedString("login_loading", comment: ""))
-                .padding(22)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-    }
-
-    private func errorBanner(_ message: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.red)
-                .accessibilityHidden(true)
-
-            Text(message)
-                .font(.footnote)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(14)
-        .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private func submitLogin() {
-        focusedField = nil
-        Task {
-            await loginViewModel.login()
-        }
-    }
 }
 
 private extension View {
@@ -542,18 +311,6 @@ private extension View {
         }
     }
 
-    func welcomeTextFieldStyle() -> some View {
-        padding(.horizontal, 16)
-            .frame(minHeight: 54)
-            .background(
-                Color(uiColor: .secondarySystemBackground).opacity(0.84),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color(uiColor: .separator).opacity(0.18), lineWidth: 1)
-            }
-    }
 }
 
 #Preview("Первый запуск") {

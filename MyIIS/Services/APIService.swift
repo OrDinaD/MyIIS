@@ -89,14 +89,19 @@ class APIService {
         let endpoint = baseURL.appendingPathComponent("auth").appendingPathComponent("login")
         let loginRequest = LoginRequest(username: username, password: password)
 
-        var request = URLRequest(url: endpoint)
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(loginRequest)
 
         logRequestDetails(request)
 
-        return try await performRequest(request)
+        return try await performRequest(
+            request,
+            retryPolicy: NetworkRetryPolicy(maxRetries: 0, initialDelay: 0, maxDelay: 0),
+            allowSessionRecovery: false,
+            allowsOfflineFallback: false
+        )
     }
 
     /// Получение профиля пользователя через endpoint из веб-версии IIS.
@@ -333,6 +338,17 @@ class APIService {
                 throw APIError.invalidResponse
             }
 
+            // A proxy rejection is not evidence that the stored password is invalid.
+            if request.url?.path.hasSuffix("/auth/login") == true {
+                let status = httpResponse.statusCode
+                let code = (try? JSONDecoder().decode(PasswordExpiryResponse.self, from: data))?.error
+                if status == 403 || (status == 401 && code != "BAD_CREDENTIALS" && code != "PASSWORD_EXPIRED") {
+                    throw APIError.invalidResponse
+                }
+                if status == 504 {
+                    throw APIError.networkError(URLError(.timedOut))
+                }
+            }
             try handleStatusCode(httpResponse.statusCode, data: data)
             let decoded: T = try decode(data)
             persistCache(data: data, for: request)

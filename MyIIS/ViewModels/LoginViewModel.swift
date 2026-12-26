@@ -12,7 +12,6 @@ final class LoginViewModel {
 
     var isLoading: Bool = false
     var errorMessage: String?
-    var isServerActive: Bool?
 
     private var authService: AuthenticationService
     private var cancellables = Set<AnyCancellable>()
@@ -29,15 +28,6 @@ final class LoginViewModel {
             .receive(on: RunLoop.main)
             .sink { [weak self] msg in self?.errorMessage = msg }
             .store(in: &cancellables)
-
-        checkServerStatus()
-    }
-
-    func checkServerStatus() {
-        Task {
-            let active = await authService.checkServerStatus()
-            self.isServerActive = active
-        }
     }
 
     @MainActor
@@ -47,16 +37,7 @@ final class LoginViewModel {
 
     func login() async {
         guard validateInput() else { return }
-        #if DEBUG
-        let usesDemoCredentials = username == APIService.demoUsername && password == APIService.demoPassword
-        #else
-        let usesDemoCredentials = false
-        #endif
-        if !usesDemoCredentials && isServerActive == false {
-            errorMessage = NSLocalizedString("server_unavailable_error", comment: "")
-            return
-        }
-        await authService.login(username: username, password: password)
+        await authService.login(username: username.trimmingCharacters(in: .whitespacesAndNewlines), password: password)
     }
 
     func clearForm() {
@@ -65,7 +46,7 @@ final class LoginViewModel {
     }
 
     private func validateInput() -> Bool {
-        guard !username.trimmingCharacters(in: .whitespaces).isEmpty else {
+        guard !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return false
         }
         guard !password.isEmpty else {

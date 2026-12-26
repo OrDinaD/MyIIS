@@ -5,7 +5,7 @@
 import SwiftUI
 
 struct LoginView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var isWelcome = false
     @EnvironmentObject private var authService: AuthenticationService
     @State private var showsPasswordRecovery = false
     @State private var viewModel = LoginViewModel()
@@ -18,12 +18,24 @@ struct LoginView: View {
     }
 
     var body: some View {
-        ZStack {
-            backgroundView
-            mainContent
+        ScrollView {
+            VStack(spacing: 24) {
+                header
+                loginCard
+                disclaimer
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, isWelcome ? 20 : 44)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
         }
-        .reduceMotionSensitive()
-        .animation(reduceMotion ? nil : .easeInOut, value: viewModel.errorMessage)
+        .background {
+            if !isWelcome {
+                Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .disabled(viewModel.isLoading)
         .sheet(isPresented: $showsPasswordRecovery) {
             PasswordRecoveryView(
                 authService: authService,
@@ -32,71 +44,22 @@ struct LoginView: View {
         }
     }
 
-    private var backgroundView: some View {
-        Color(uiColor: .systemGroupedBackground)
-            .ignoresSafeArea()
-    }
-
-    @ViewBuilder
-    private var mainContent: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Spacer(minLength: 40)
-
-                header
-                    .padding(.horizontal, 24)
-
-                loginCard
-                    .padding(.horizontal, 20)
-
-                disclaimer
-                    .padding(.horizontal, 24)
-
-                Spacer(minLength: 28)
-            }
-            .frame(maxWidth: 520)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .disabled(viewModel.isLoading)
-        .overlay {
-            if viewModel.isLoading {
-                ZStack {
-                    Color(uiColor: .systemBackground).opacity(0.4)
-                        .ignoresSafeArea()
-
-                    ProgressView()
-                        .controlSize(.large)
-                        .padding(32)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        .shadow(color: Color.black.opacity(0.1), radius: 20, y: 10)
-                }
-                .transition(.opacity.animation(.easeInOut(duration: 0.2)))
-            }
-        }
-    }
-
     private var header: some View {
-        VStack(spacing: 12) {
-            Text(NSLocalizedString("login_title", comment: ""))
-                .font(.largeTitle.bold())
+        VStack(spacing: 10) {
+            Text("MyIIS")
+                .font(.title.bold())
                 .foregroundStyle(.primary)
-                .multilineTextAlignment(.center)
-
-            Text(NSLocalizedString("login_subtitle", comment: ""))
-                .font(.headline)
+            Text(NSLocalizedString("login_title", comment: ""))
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var loginCard: some View {
-        VStack(spacing: 22) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(NSLocalizedString("login_username_label", comment: ""))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
+        VStack(spacing: 16) {
+            VStack(spacing: 0) {
                 TextField(NSLocalizedString("login_username_placeholder", comment: ""), text: $viewModel.username)
                     .textFieldStyle(.plain)
                     .textInputAutocapitalization(.never)
@@ -109,16 +72,11 @@ struct LoginView: View {
                         focusedField = .password
                     }
                     .padding(.horizontal, 18)
-                    .padding(.vertical, 16)
-                    .background(nativeFieldBackground(cornerRadius: 14))
+                    .frame(minHeight: 56)
                     .accessibilityLabel(NSLocalizedString("login_username_label", comment: ""))
                     .accessibilityIdentifier("usernameField")
-            }
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text(NSLocalizedString("login_password_label", comment: ""))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                Divider().padding(.leading, 18)
 
                 HStack(spacing: 12) {
                     Group {
@@ -135,10 +93,13 @@ struct LoginView: View {
                         }
                     }
                     .textFieldStyle(.plain)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                     .textContentType(.password)
                     .focused($focusedField, equals: .password)
                     .submitLabel(.go)
                     .onSubmit {
+                        focusedField = nil
                         Task {
                             await viewModel.login()
                         }
@@ -165,8 +126,8 @@ struct LoginView: View {
                 .padding(.leading, 18)
                 .padding(.trailing, 6)
                 .padding(.vertical, 4)
-                .background(nativeFieldBackground(cornerRadius: 14))
             }
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
 
             if let errorMessage = viewModel.errorMessage {
                 VStack(spacing: 12) {
@@ -177,7 +138,7 @@ struct LoginView: View {
 
                         Text(errorMessage)
                             .font(.footnote)
-                            .lineLimit(4)
+                            .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -193,7 +154,7 @@ struct LoginView: View {
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHint(NSLocalizedString("login_open_website_hint", value: "Откроет сайт ИИС в браузере", comment: ""))
                 }
-                .padding(16)
+                .padding(14)
                 .background(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Color.statusError.opacity(0.1))
@@ -202,7 +163,7 @@ struct LoginView: View {
                                 .stroke(Color.statusError.opacity(0.2), lineWidth: 1)
                         }
                 )
-                .transition(.move(edge: .top).combined(with: .opacity))
+
             }
 
             actionButtons
@@ -220,50 +181,28 @@ struct LoginView: View {
             .frame(minHeight: 44)
             .accessibilityIdentifier("passwordRecoveryButton")
         }
-        .padding(24)
-        .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .stroke(Color(uiColor: .separator).opacity(0.2), lineWidth: 1)
-                }
-                .shadow(color: Color.black.opacity(0.12), radius: 16, y: 8)
-        )
     }
 
     private var actionButtons: some View {
-        VStack(spacing: 12) {
-            Button {
-                Task {
-                    await viewModel.login()
+        Button {
+            focusedField = nil
+            Task { await viewModel.login() }
+        } label: {
+            Text(NSLocalizedString("login_button", comment: ""))
+                .font(.headline)
+                .opacity(viewModel.isLoading ? 0 : 1)
+                .frame(maxWidth: .infinity, minHeight: 32)
+                .overlay {
+                    if viewModel.isLoading {
+                        ProgressView().tint(.white)
+                    }
                 }
-            } label: {
-                if viewModel.isServerActive == nil {
-                    ProgressView()
-                        .tint(.white)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                } else {
-                    Text(NSLocalizedString("login_button", comment: ""))
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.roundedRectangle(radius: 16))
-            .controlSize(.large)
-            .disabled(viewModel.isServerActive != true)
-            .accessibilityLabel(NSLocalizedString("login_button", comment: ""))
-            .accessibilityIdentifier("loginButton")
-
-            if viewModel.isServerActive == false {
-                Text("Попробуйте зайти позже. Сервер БГУИР сейчас недоступен, и приложение не может ничего с этим сделать.")
-                    .font(.footnote)
-                    .foregroundStyle(Color.statusError)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 4)
-            }
         }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 16))
+        .controlSize(.large)
+        .disabled(viewModel.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || viewModel.password.isEmpty)
+        .accessibilityIdentifier("loginButton")
     }
 
     private var disclaimer: some View {
@@ -273,14 +212,6 @@ struct LoginView: View {
             .multilineTextAlignment(.center)
     }
 
-    private func nativeFieldBackground(cornerRadius: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(Color(uiColor: .secondarySystemBackground).opacity(0.92))
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color(uiColor: .separator).opacity(0.24), lineWidth: 1)
-            }
-    }
 }
 
 #if DEBUG

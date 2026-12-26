@@ -24,8 +24,16 @@ enum CredentialStoreError: LocalizedError {
 }
 
 final class CredentialStore {
-    static let shared = CredentialStore(service: "by.bsuir.MyIIS.auth")
-    static let lms = CredentialStore(service: "by.bsuir.MyIIS.lms")
+    static let isUnitTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
+        || NSClassFromString("XCTestCase") != nil
+    static let isUITestHost = ProcessInfo.processInfo.arguments.contains("-ui_testing")
+        || ProcessInfo.processInfo.arguments.contains("-UITesting")
+    static let usesTestStorage = isUnitTestHost || isUITestHost
+    private static let suffix = usesTestStorage ? ".tests" : ""
+
+    static let shared = CredentialStore(service: "by.bsuir.MyIIS.auth" + suffix)
+    static let lms = CredentialStore(service: "by.bsuir.MyIIS.lms" + suffix)
 
     private let service: String
     private let account: String
