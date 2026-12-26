@@ -342,6 +342,9 @@ class APIService {
             if request.url?.path.hasSuffix("/auth/login") == true {
                 let status = httpResponse.statusCode
                 let code = (try? JSONDecoder().decode(PasswordExpiryResponse.self, from: data))?.error
+                if status == 401, code == "BAD_CREDENTIALS" {
+                    logService.log("IIS login rejected (BAD_CREDENTIALS)")
+                }
                 if status == 403 || (status == 401 && code != "BAD_CREDENTIALS" && code != "PASSWORD_EXPIRED") {
                     throw APIError.invalidResponse
                 }
@@ -451,7 +454,7 @@ class APIService {
 
         switch statusCode {
         case 401:
-            logService.log("❌ 401 Unauthorized: \(message ?? "nil")")
+            logService.log("HTTP 401 Unauthorized")
             throw APIError.unauthorized(
                 message: message ?? NSLocalizedString(
                     "api_error_bad_credentials",

@@ -6,6 +6,7 @@ import SwiftUI
 
 struct LoginView: View {
     var isWelcome = false
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var authService: AuthenticationService
     @State private var showsPasswordRecovery = false
     @State private var viewModel = LoginViewModel()
@@ -36,6 +37,11 @@ struct LoginView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .disabled(viewModel.isLoading)
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { isPasswordVisible = false }
+        }
+        .onChange(of: viewModel.username) { _, _ in viewModel.errorMessage = nil }
+        .onChange(of: viewModel.password) { _, _ in viewModel.errorMessage = nil }
         .sheet(isPresented: $showsPasswordRecovery) {
             PasswordRecoveryView(
                 authService: authService,
@@ -58,7 +64,7 @@ struct LoginView: View {
     }
 
     private var loginCard: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 8) {
             VStack(spacing: 0) {
                 TextField(NSLocalizedString("login_username_placeholder", comment: ""), text: $viewModel.username)
                     .textFieldStyle(.plain)
@@ -98,12 +104,7 @@ struct LoginView: View {
                     .textContentType(.password)
                     .focused($focusedField, equals: .password)
                     .submitLabel(.go)
-                    .onSubmit {
-                        focusedField = nil
-                        Task {
-                            await viewModel.login()
-                        }
-                    }
+                    .onSubmit { submitLogin() }
                     .accessibilityLabel(NSLocalizedString("login_password_label", comment: ""))
                     .accessibilityIdentifier("passwordField")
 
@@ -129,44 +130,16 @@ struct LoginView: View {
             }
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
 
-            if let errorMessage = viewModel.errorMessage {
-                VStack(spacing: 12) {
-                    HStack(alignment: .top, spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color.statusError)
-                            .padding(.top, 2)
+            Text(viewModel.errorMessage ?? " ")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Color.statusError)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .accessibilityHidden(viewModel.errorMessage == nil)
+                .accessibilityIdentifier("loginError")
 
-                        Text(errorMessage)
-                            .font(.footnote)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .foregroundStyle(.primary)
-
-                    Link(destination: URL(string: "https://iis.bsuir.by")!) {
-                        Text(NSLocalizedString("login_open_website", value: "Войти на сайт", comment: ""))
-                            .font(.footnote.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.accentColor)
-                    .accessibilityHint(NSLocalizedString("login_open_website_hint", value: "Откроет сайт ИИС в браузере", comment: ""))
-                }
-                .padding(14)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color.statusError.opacity(0.1))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(Color.statusError.opacity(0.2), lineWidth: 1)
-                        }
-                )
-
-            }
-
-            actionButtons
+            signInButton
 
             Button {
                 focusedField = nil
@@ -183,15 +156,18 @@ struct LoginView: View {
         }
     }
 
-    private var actionButtons: some View {
-        Button {
-            focusedField = nil
-            Task { await viewModel.login() }
-        } label: {
+    private func submitLogin() {
+        focusedField = nil
+        isPasswordVisible = false
+        Task { await viewModel.login() }
+    }
+
+    private var signInButton: some View {
+        Button(action: submitLogin) {
             Text(NSLocalizedString("login_button", comment: ""))
                 .font(.headline)
                 .opacity(viewModel.isLoading ? 0 : 1)
-                .frame(maxWidth: .infinity, minHeight: 32)
+                .frame(maxWidth: .infinity, minHeight: 24)
                 .overlay {
                     if viewModel.isLoading {
                         ProgressView().tint(.white)
@@ -206,12 +182,20 @@ struct LoginView: View {
     }
 
     private var disclaimer: some View {
-        Text(NSLocalizedString("login_disclaimer", comment: ""))
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-    }
+        VStack(spacing: 0) {
+            Text(NSLocalizedString("login_disclaimer", comment: ""))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
 
+            Link(destination: NetworkSecurityPolicy.iisBaseURL) {
+                Label("iis.bsuir.by", systemImage: "arrow.up.right")
+                    .font(.footnote.weight(.medium))
+                    .frame(minHeight: 44)
+            }
+        }
+    }
 }
 
 #if DEBUG
