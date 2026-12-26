@@ -23,7 +23,9 @@ final class RemoteNotificationService: NSObject {
     private let session: URLSession
     private var registrationTask: Task<Void, Never>?
     private var registrationIdentity: String?
+    private static let registrationLifetime: TimeInterval = 15 * 60
     private static let confirmedIdentityKey = "services.apns.confirmedIdentity"
+    private static let remoteAlertsKey = "services.apns.remoteAlertsGroup"
     private static let confirmedAtKey = "services.apns.confirmedAt"
 
     init(
@@ -71,11 +73,12 @@ final class RemoteNotificationService: NSObject {
     func registerOnGateway(token: String? = nil, targetGroup: String? = nil) async {
         guard let token = token ?? currentDeviceToken, !token.isEmpty else { return }
 
-        let group = targetGroup
-            ?? AuthenticationService.shared.currentUser?.education.group
-            ?? defaults.string(forKey: "services.schedule.lastGroup")
-
-        guard let validGroup = group?.trimmingCharacters(in: .whitespacesAndNewlines), !validGroup.isEmpty else {
+        let account = AuthenticationService.shared
+        let group = targetGroup?.nilIfBlank ?? account.currentUser?.education.group.nilIfBlank
+        guard let validGroup = group else {
+            if !account.isRestoringSession, lastRegisteredGroup != nil || registrationTask != nil {
+                await unregister(token: token)
+            }
             return
         }
 
@@ -88,7 +91,7 @@ final class RemoteNotificationService: NSObject {
         let scheduleEnabled = defaults.object(
             forKey: ScheduleNotificationMonitorService.scheduleChangesEnabledKey
         ) as? Bool ?? true
-        let identity = [token, validGroup, environment, String(scheduleEnabled)].joined(separator: "|")
+        let identity = ["v2", token, validGroup, environment, String(scheduleEnabled)].joined(separator: "|")
         if let currentTask = registrationTask {
             let currentIdentity = registrationIdentity
             await currentTask.value
@@ -97,12 +100,12 @@ final class RemoteNotificationService: NSObject {
                 registrationTask = nil
                 registrationIdentity = nil
             }
-            await registerOnGateway(token: token, targetGroup: validGroup)
+            await registerOnGateway(token: token, targetGroup: targetGroup)
             return
         }
         if defaults.string(forKey: Self.confirmedIdentityKey) == identity,
            let confirmedAt = defaults.object(forKey: Self.confirmedAtKey) as? Date,
-           Date().timeIntervalSince(confirmedAt) < 24 * 60 * 60 {
+           Date().timeIntervalSince(confirmedAt) < Self.registrationLifetime {
             return
         }
         registrationIdentity = identity
@@ -141,10 +144,14 @@ final class RemoteNotificationService: NSObject {
                 let (data, response) = try await session.data(for: request)
                 guard let http = response as? HTTPURLResponse else { return }
                 if (200 ... 299).contains(http.statusCode) {
+                    let confirmation = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+                    if let confirmedGroup = confirmation?["group"] as? String, confirmedGroup != group { return }
                     if !scheduleEnabled {
-                        let confirmation = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
                         guard confirmation?["schedule_changes_enabled"] as? Bool == false else { return }
                     }
+                    let enabled = scheduleEnabled && confirmation?["apns_configured"] as? Bool == true
+                        && confirmation?["schedule_changes_enabled"] as? Bool == true
+                    defaults.set(enabled ? group : nil, forKey: Self.remoteAlertsKey)
                     defaults.set(group, forKey: Self.registeredGroupDefaultsKey)
                     defaults.set(identity, forKey: Self.confirmedIdentityKey)
                     defaults.set(Date(), forKey: Self.confirmedAtKey)
@@ -163,10 +170,43 @@ final class RemoteNotificationService: NSObject {
 
     func syncScheduleNotificationPreference() async {
         defaults.removeObject(forKey: Self.confirmedIdentityKey)
-        let group = AuthenticationService.shared.currentUser?.education.group
-            ?? defaults.string(forKey: "services.schedule.lastGroup")
-            ?? lastRegisteredGroup
-        await registerOnGateway(targetGroup: group)
+        await registerOnGateway()
+    }
+
+    func hasRemoteAlerts(for group: String) -> Bool {
+        guard defaults.string(forKey: Self.remoteAlertsKey) == group,
+              defaults.string(forKey: Self.confirmedIdentityKey) != nil,
+              let date = defaults.object(forKey: Self.confirmedAtKey) as? Date else { return false }
+        return Date().timeIntervalSince(date) < Self.registrationLifetime
+    }
+
+    private func unregister(token: String) async {
+        if let registrationTask {
+            await registrationTask.value
+        }
+        guard AuthenticationService.shared.currentUser?.education.group.nilIfBlank == nil,
+              lastRegisteredGroup != nil else { return }
+        defaults.removeObject(forKey: Self.confirmedIdentityKey)
+        let task = Task {
+            let url = Self.registrationEndpoint.deletingLastPathComponent().appendingPathComponent("unregister")
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 5
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONEncoder().encode(["device_token": token])
+            if let (_, response) = try? await session.data(for: request),
+               let http = response as? HTTPURLResponse, (200 ... 299).contains(http.statusCode) {
+                defaults.removeObject(forKey: Self.registeredGroupDefaultsKey)
+                defaults.removeObject(forKey: Self.remoteAlertsKey)
+            }
+        }
+        registrationIdentity = "unregister"
+        registrationTask = task
+        await task.value
+        if registrationIdentity == "unregister" {
+            registrationTask = nil
+            registrationIdentity = nil
+        }
     }
 
     /// Обработка входящего удаленного пуша (в том числе фонового Silent Push).

@@ -79,6 +79,25 @@ final class GradebookViewModel {
         selectedSemester?.marks ?? []
     }
 
+    struct MarkGroup: Identifiable {
+        let id: String
+        let marks: [MarkbookMark]
+    }
+
+    var markGroups: [MarkGroup] {
+        var titles: [String] = []
+        var groups: [String: [MarkbookMark]] = [:]
+        for mark in marksForSelectedSemester {
+            let title = mark.formOfControl.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = title.isEmpty ? NSLocalizedString("gradebook_section_subjects", comment: "") : title
+            if groups[key] == nil {
+                titles.append(key)
+            }
+            groups[key, default: []].append(mark)
+        }
+        return titles.map { MarkGroup(id: $0, marks: groups[$0] ?? []) }
+    }
+
     func loadIfNeeded() async {
         guard !hasLoadedOnce else { return }
         hasLoadedOnce = true

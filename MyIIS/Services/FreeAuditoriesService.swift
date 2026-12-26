@@ -42,7 +42,7 @@ public final class FreeAuditoriesService: Sendable {
             throw URLError(.badURL)
         }
 
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = "GET"
         request.timeoutInterval = 15
         request.setValue("br, gzip, deflate", forHTTPHeaderField: "Accept-Encoding")
@@ -65,7 +65,11 @@ public final class FreeAuditoriesService: Sendable {
         }
 
         let availability = try JSONDecoder().decode(FreeAuditoriesResponse.self, from: data)
-        guard availability.date != nil, availability.busyAuditories != nil else {
+        guard availability.date?.isEmpty == false, let busy = availability.busyAuditories,
+              availability.building == building, day?.nilIfBlank == nil || availability.day == day,
+              week == nil || availability.weekNumber == week,
+              availability.freeAuditories.count + busy.count == availability.totalAuditories,
+              Set(availability.freeAuditories + busy).count == availability.totalAuditories else {
             throw URLError(.badServerResponse)
         }
         return availability

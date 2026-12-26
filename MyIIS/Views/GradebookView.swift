@@ -27,21 +27,22 @@ struct GradebookView: View {
     }
 
     var body: some View {
-        List {
-            headerSection
-            if viewModel.isShowingStaleDataWarning {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                headerSection
+                if viewModel.isShowingStaleDataWarning {
                     StaleDataBanner(lastUpdateTime: viewModel.lastUpdateTime, errorMessage: viewModel.errorMessage) {
                         await viewModel.refresh()
                     }
                 }
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+                semesterSection
+                marksSection
             }
-            semesterSection
-            marksSection
+            .frame(maxWidth: 720)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .listStyle(.insetGrouped)
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle(NSLocalizedString("gradebook_title", comment: ""))
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
@@ -145,33 +146,32 @@ struct GradebookView: View {
     }
 
     private var headerSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 12) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        gradebookNumberMetric
-                        overallAverageMetric
-                    }
-
-                    VStack(spacing: 10) {
-                        gradebookNumberMetric
-                        overallAverageMetric
-                    }
+        VStack(spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    gradebookNumberMetric
+                    Divider()
+                    overallAverageMetric
                 }
+                .fixedSize(horizontal: false, vertical: true)
 
-                if viewModel.isLoading {
-                    ProgressView(NSLocalizedString("gradebook_loading", comment: ""))
-                        .font(.footnote)
-                }
-
-                if let error = viewModel.errorMessage, viewModel.markbook == nil {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
+                VStack(spacing: 12) {
+                    gradebookNumberMetric
+                    Divider()
+                    overallAverageMetric
                 }
             }
-            .padding(.vertical, 4)
+            if viewModel.isLoading {
+                ProgressView(NSLocalizedString("gradebook_loading", comment: ""))
+                    .font(.footnote)
+            }
+            if let error = viewModel.errorMessage, viewModel.markbook == nil {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
         }
+        .gradebookPanel()
     }
 
     private var gradebookNumberMetric: some View {
@@ -193,14 +193,17 @@ struct GradebookView: View {
     }
 
     private var semesterSection: some View {
-        Section(NSLocalizedString("gradebook_section_semester", comment: "")) {
+        GradebookSection(title: NSLocalizedString("gradebook_section_semester", comment: "")) {
             if viewModel.semesterKeys.isEmpty {
                 Text(NSLocalizedString("gradebook_semesters_not_found", comment: ""))
                     .foregroundStyle(.secondary)
             } else {
                 semesterPicker
+                    .padding(.bottom, 8)
                 LabeledContent(NSLocalizedString("gradebook_semester_average", comment: ""), value: viewModel.semesterAverageText)
                 if let yearlyAverage = viewModel.yearlyAverage {
+                    Divider()
+                        .padding(.vertical, 12)
                     LabeledContent {
                         Text(viewModel.yearlyAverageText)
                             .foregroundStyle(yearlyAverage > 8.75 ? .green : .yellow)
@@ -224,28 +227,71 @@ struct GradebookView: View {
             }
         }
         .pickerStyle(.segmented)
+        .labelsHidden()
     }
 
+    @ViewBuilder
     private var marksSection: some View {
-        Section(NSLocalizedString("gradebook_section_subjects", comment: "")) {
-            if viewModel.marksForSelectedSemester.isEmpty {
+        let groups = viewModel.markGroups
+        if groups.isEmpty {
+            GradebookSection(title: NSLocalizedString("gradebook_section_subjects", comment: "")) {
                 Text(NSLocalizedString("gradebook_no_subjects", comment: ""))
                     .foregroundStyle(.secondary)
-            } else {
-                ForEach(viewModel.marksForSelectedSemester) { mark in
+            }
+        }
+        ForEach(groups) { group in
+            GradebookSection(title: group.id, count: group.marks.count) {
+                ForEach(group.marks) { mark in
+                    if mark.id != group.marks.first?.id {
+                        Divider()
+                    }
                     MarkRow(mark: mark, isExpanded: expandedSubjectIDs.contains(mark.id), isCurrentSemester: isCurrentSemesterSelected) {
-                        var transaction = Transaction()
-                        transaction.disablesAnimations = true
-                        withTransaction(transaction) {
-                            if expandedSubjectIDs.contains(mark.id) {
+                        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.23)) {
+                            if !expandedSubjectIDs.insert(mark.id).inserted {
                                 expandedSubjectIDs.remove(mark.id)
-                            } else {
-                                expandedSubjectIDs.insert(mark.id)
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+private extension View {
+    func gradebookPanel(verticalPadding: CGFloat = 16) -> some View {
+        frame(maxWidth: .infinity)
+            .padding(.horizontal, 16)
+            .padding(.vertical, verticalPadding)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+private struct GradebookSection<Content: View>: View {
+    let title: String
+    var count: Int?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(title)
+                Spacer()
+                if let count {
+                    Text(count, format: .number)
+                        .monospacedDigit()
+                }
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            VStack(alignment: .leading, spacing: 0) {
+                content
+            }
+            .gradebookPanel(verticalPadding: count == nil ? 16 : 2)
         }
     }
 }
@@ -266,11 +312,11 @@ private struct GradebookMetricCard: View {
     var tint: Color = .primary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: 6) {
             Label(title, systemImage: systemImage)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .multilineTextAlignment(.center)
 
             Text(value)
                 .font(.title2.weight(.semibold))
@@ -281,9 +327,7 @@ private struct GradebookMetricCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
-        .padding(14)
-        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityValue(value)
@@ -291,7 +335,6 @@ private struct GradebookMetricCard: View {
 }
 
 private struct MarkRow: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let mark: MarkbookMark
@@ -300,7 +343,7 @@ private struct MarkRow: View {
     let onToggle: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             Button(action: onToggle) {
                 Group {
                     if dynamicTypeSize.isAccessibilitySize {
@@ -316,7 +359,7 @@ private struct MarkRow: View {
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -327,89 +370,112 @@ private struct MarkRow: View {
             ))
             .accessibilityIdentifier("gradebookMark_\(mark.subject)")
 
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 14) {
-                    if mark.hasExpandedFullName {
-                        Text(mark.fullSubject)
-                            .font(.body)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .transaction { $0.animation = nil }
-                    }
-                    markGrid
-                }
-                .padding(.bottom, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
-                .transition(.identity)
-            }
+            MarkDetails(mark: mark, isCurrentSemester: isCurrentSemester)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: isExpanded ? nil : 0, alignment: .top)
+                .clipped()
+                .opacity(isExpanded ? 1 : 0)
+                .allowsHitTesting(isExpanded)
+                .accessibilityHidden(!isExpanded)
         }
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
 
     private var subjectTitle: some View {
-        HStack(spacing: 6) {
-            Text(mark.subject)
-                .font(.body.weight(.semibold))
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .fixedSize(horizontal: false, vertical: true)
+        Text(mark.subject)
+            .font(.body.weight(.medium))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var gradeText: some View {
+        HStack(spacing: 12) {
+            Text(mark.displayGrade)
+                .font(Int(mark.displayGrade) == nil ? .headline : .title3.bold())
+                .monospacedDigit()
+                .foregroundStyle(gradeColor)
             Image(systemName: "chevron.right")
-                .font(.caption)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 .accessibilityHidden(true)
         }
+        .layoutPriority(1)
     }
 
-    private var gradeText: some View {
-        Text(mark.displayGrade)
-            .font(.headline)
-            .monospacedDigit()
+    private var gradeColor: Color {
+        switch mark.displayGrade.lowercased() {
+        case "зач", "зач.", "зачет", "зачёт": .green
+        case "незач", "незач.", "незачет", "незачёт": .red
+        default: Int(mark.displayGrade) == nil ? .primary : .accentColor
+        }
     }
+}
 
-    private var markGrid: some View {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
-            GridRow {
-                Text(NSLocalizedString("gradebook_hours", comment: ""))
-                    .foregroundStyle(.secondary)
-                Text(mark.displayHours)
-            }
-            GridRow {
-                Text(NSLocalizedString("gradebook_control_form", comment: ""))
-                    .foregroundStyle(.secondary)
-                Text(mark.formOfControl)
+private struct MarkDetails: View {
+    let mark: MarkbookMark
+    let isCurrentSemester: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if mark.hasExpandedFullName {
+                Text(mark.fullSubject)
+                    .font(.subheadline.weight(.medium))
             }
             if !isCurrentSemester {
-                GridRow {
-                    Text(NSLocalizedString("gradebook_date", comment: ""))
-                        .foregroundStyle(.secondary)
-                    Text(mark.date ?? "—")
-                }
-                GridRow {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(NSLocalizedString("gradebook_teacher", comment: ""))
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text((mark.teacher?.isEmpty == false) ? (mark.teacher ?? "") : "—")
+                    Text(mark.teacherNames)
+                        .lineSpacing(4)
                 }
+                .accessibilityElement(children: .combine)
             }
-            GridRow {
-                Text(NSLocalizedString("gradebook_retakes", comment: ""))
-                    .foregroundStyle(.secondary)
-                Text(mark.displayRetakes)
+            Divider()
+            if !isCurrentSemester {
+                detail("gradebook_date", mark.date?.nonEmptyOrDash ?? "—")
             }
-            if let average4Years = mark.averageForLastFourYearsText {
-                GridRow {
-                    Text(NSLocalizedString("gradebook_average_4years", comment: ""))
-                        .foregroundStyle(.secondary)
-                    Text(average4Years)
+            detail("gradebook_hours", mark.displayHours)
+            detail("gradebook_retakes", String(mark.retakesCount))
+            if mark.commonRetakes != nil || mark.commonMark != nil {
+                Divider()
+                if let rate = mark.commonRetakes {
+                    detail("gradebook_retake_rate", rate.formatted(.percent.precision(.fractionLength(1))))
+                }
+                if let average = mark.averageForLastFourYearsText {
+                    detail("gradebook_average_4years", average)
                 }
             }
         }
         .font(.subheadline)
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, 18)
+        .textSelection(.enabled)
+    }
+
+    private func detail(_ key: String, _ value: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(NSLocalizedString(key, comment: ""))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 12)
+                Text(value)
+                    .monospacedDigit()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(NSLocalizedString(key, comment: ""))
+                    .foregroundStyle(.secondary)
+                Text(value)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private extension MarkbookMark {
+    var teacherNames: String {
+        let names = (teacher ?? "").split(whereSeparator: { $0 == "," || $0 == ";" })
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return names.joined(separator: "\n").nonEmptyOrDash
     }
 }
 

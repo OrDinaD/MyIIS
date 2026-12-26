@@ -46,6 +46,7 @@ final class ScheduleServiceViewModel {
     var subgroupFilter: ScheduleSubgroupFilter = .all {
         didSet {
             persistSubgroupFilter()
+            if oldValue != subgroupFilter { scheduleExamRemindersIfAuthorized() }
             rebuildContinuousTimeline(reset: true)
             if let schedule {
                 updateClassScheduleWidgetSnapshot(from: schedule)
@@ -59,6 +60,7 @@ final class ScheduleServiceViewModel {
     var languageSubgroupOptions: [ScheduleLanguageSubgroup] = []
     var languageSubgroupTeacherID: Int? {
         didSet {
+            if !isRestoringLanguageSubgroup { scheduleExamRemindersIfAuthorized() }
             if !isRestoringLanguageSubgroup, mode == .group, let activeGroupNumber {
                 let key = Self.languageSubgroupDefaultsKey + "." + activeGroupNumber
                 if let languageSubgroupTeacherID {

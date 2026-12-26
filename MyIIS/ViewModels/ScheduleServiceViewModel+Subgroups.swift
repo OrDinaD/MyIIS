@@ -58,6 +58,7 @@ extension ScheduleServiceViewModel {
             if mode == .group, let activeGroupNumber {
                 defaults.set(subjectSubgroupTeacherIDs, forKey: Self.subjectSubgroupDefaultsKey + "." + activeGroupNumber)
             }
+            scheduleExamRemindersIfAuthorized()
             refreshSubgroupPresentation()
             if let schedule {
                 updateClassScheduleWidgetSnapshot(from: schedule)

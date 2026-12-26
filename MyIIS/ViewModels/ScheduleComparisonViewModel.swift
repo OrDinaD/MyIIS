@@ -16,7 +16,27 @@ final class ScheduleComparisonViewModel {
     private(set) var isDirectoryLoading = false
     private(set) var directoryError: String?
     var subgroups = [0, 0]
-    var startDate = Calendar.current.startOfDay(for: Date())
+    private(set) var startDate = Calendar.current.startOfDay(for: Date())
+    private(set) var activeDates: [Date] = []
+    @ObservationIgnored private var calendarDays: [[Date: ScheduleComparisonDay]] = [[:], [:]]
+
+    let dateRange: ClosedRange<Date> = {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        return (calendar.date(byAdding: .year, value: -1, to: today) ?? today)
+            ... (calendar.date(byAdding: .year, value: 1, to: today) ?? today)
+    }()
+
+    var previousDay: Date? { activeDates.last { $0 < startDate } }
+    var nextDay: Date? { activeDates.first { $0 > startDate } }
+
+    func show(_ date: Date?) {
+        guard let date else { return }
+        startDate = Calendar.current.startOfDay(for: date)
+        days = calendarDays.map { column in column[startDate].map { [$0] } ?? [] }
+        rows = ScheduleComparisonBuilder.rows(for: days, groups: groupNames)
+    }
+
     private(set) var schedules: [PublicScheduleResponse?]
     private(set) var errors: [String?] = [nil, nil]
     private(set) var loading = [false, false]
@@ -50,7 +70,8 @@ final class ScheduleComparisonViewModel {
 
     func subgroupOptions(_ side: Int) -> [Int] {
         let values = schedules[side]?.orderedDays.flatMap(\.lessons).map(\.subgroup) ?? []
-        return [0] + Set(values.filter { $0 > 0 }).sorted()
+        let exams = schedules[side]?.exams.map(\.subgroup) ?? []
+        return [0] + Set((values + exams).filter { $0 > 0 }).sorted()
     }
 
     func select(_ group: String, side: Int, subgroup: ScheduleSubgroupFilter = .all) async {
@@ -76,11 +97,13 @@ final class ScheduleComparisonViewModel {
         revisions[side] = revision
         loading[side] = true
         errors[side] = nil
-        await rebuild()
         defer { if revisions[side] == revision { loading[side] = false } }
         do {
             let result = try await api.fetchGroupSchedule(groupNumber: name, preferCachedResponse: !force)
             guard !Task.isCancelled, revisions[side] == revision else { return }
+            if let returnedGroup = result.group?.name.nilIfBlank, returnedGroup != name {
+                throw URLError(.badServerResponse)
+            }
             schedules[side] = result
         } catch {
             guard !Task.isCancelled, revisions[side] == revision else { return }
@@ -95,21 +118,18 @@ final class ScheduleComparisonViewModel {
         let responses = schedules.map { response in
             response.map { ScheduleComparisonBuilder.Input(response: $0) }
         }
-        let selectedGroups = groupNames
         let filters = subgroups
-        let date = startDate
+        let range = dateRange
         let failed = errors.map { $0 != nil }
         let output = await Task.detached(priority: .userInitiated) {
-            let result = ScheduleComparisonBuilder.build(
-                responses: responses, subgroups: filters, start: date, failed: failed
-            )
-            return (result, ScheduleComparisonBuilder.rows(for: result.days, groups: selectedGroups))
+            ScheduleComparisonBuilder.build(responses: responses, subgroups: filters, range: range, failed: failed)
         }.value
-        guard !Task.isCancelled, presentationRevision == revision,
-              startDate == date, subgroups == filters else { return }
-        days = output.0.days
-        commonWindows = output.0.windows
-        rows = output.1
+        guard !Task.isCancelled, presentationRevision == revision, subgroups == filters else { return }
+        calendarDays = output.days
+        activeDates = output.activeDates
+        commonWindows = output.windows
+        let canAdvance = schedules.allSatisfy { $0 != nil } && !failed.contains(true)
+        show(canAdvance ? activeDates.first { $0 >= startDate } ?? startDate : startDate)
     }
 }
 
@@ -119,6 +139,8 @@ enum ScheduleComparisonBuilder {
         let startDate: Date?
         let endDate: Date?
         let exams: [DisciplineSchedule]
+        let examStart: Date?
+        let examEnd: Date?
 
         @MainActor
         init(response: PublicScheduleResponse) {
@@ -126,65 +148,78 @@ enum ScheduleComparisonBuilder {
             startDate = response.startDate
             endDate = response.endDate
             exams = response.exams
+            examStart = response.startExamsDate
+            examEnd = response.endExamsDate
         }
     }
 
     struct Result: Sendable {
-        let days: [[ScheduleComparisonDay]]
+        let days: [[Date: ScheduleComparisonDay]]
+        let activeDates: [Date]
         let windows: [Date: [String]]
     }
 
     nonisolated static func build(
-        responses: [Input?], subgroups: [Int], start: Date, failed: [Bool]
+        responses: [Input?], subgroups: [Int], range: ClosedRange<Date>, failed: [Bool]
     ) -> Result {
         let calendar = Calendar.current
-        let start = calendar.startOfDay(for: start)
-        let dates = (0 ..< 1).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
-        var columns: [[ScheduleComparisonDay]] = []
-        for side in 0 ..< 2 {
-            let response = responses[side]
-            let input = response.map {
-                ScheduleTimelineBuilder.Input(
-                    orderedDays: $0.orderedDays.map { day in
-                        StudyDaySchedule(weekday: day.weekday, lessons: day.lessons.filter {
-                            subgroups[side] == 0 || $0.subgroup == 0 || $0.subgroup == subgroups[side]
-                        })
-                    }, startDate: $0.startDate, endDate: $0.endDate,
-                    selectedSubgroup: subgroups[side] == 0 ? nil : subgroups[side],
-                    includesOtherSubgroups: false
-                )
-            }
-            let timeline = input.map {
-                ScheduleTimelineBuilder.buildTimeline(input: $0, from: start, through: dates.last ?? start).days
-            } ?? []
-            let byDate = Dictionary(timeline.map { ($0.date, $0.lessons) }, uniquingKeysWith: { _, last in last })
-            columns.append(dates.map { date in
-                let outside = response.map {
-                    ($0.startDate.map { date < calendar.startOfDay(for: $0) } ?? true)
-                        || ($0.endDate.map { date > calendar.startOfDay(for: $0) } ?? true)
-                        || ($0.orderedDays.isEmpty && $0.exams.isEmpty)
-                } ?? true
-                let exams = response?.exams.filter {
-                    ($0.subgroup == 0 || subgroups[side] == 0 || $0.subgroup == subgroups[side])
-                        && $0.isScheduled(on: date)
-                } ?? []
-                return ScheduleComparisonDay(
-                    date: date,
-                    lessons: ((outside ? [] : (byDate[date] ?? [])) + exams).sorted {
-                        (minutes($0.startLessonTime) ?? 0) < (minutes($1.startLessonTime) ?? 0)
-                    },
-                    unavailable: outside || failed[side]
-                )
-            })
+        let dates = (0 ... (calendar.dateComponents([.day], from: range.lowerBound, to: range.upperBound).day ?? 0))
+            .compactMap { calendar.date(byAdding: .day, value: $0, to: range.lowerBound) }
+        let columns = responses.indices.map { side in
+            column(responses[side], subgroup: subgroups[side], failed: failed[side], dates: dates, calendar: calendar)
         }
         var windows: [Date: [String]] = [:]
-        for index in dates.indices {
-            let left = columns[0][index]
-            let right = columns[1][index]
-            guard !left.unavailable, !right.unavailable else { continue }
-            windows[dates[index]] = freeWindows(left.lessons + right.lessons)
+        var active: [Date] = []
+        for date in dates {
+            guard let left = columns[0][date], let right = columns[1][date] else { continue }
+            if !left.lessons.isEmpty || !right.lessons.isEmpty { active.append(date) }
+            if !left.unavailable, !right.unavailable {
+                windows[date] = freeWindows(left.lessons + right.lessons)
+            }
         }
-        return Result(days: columns, windows: windows)
+        return Result(days: columns, activeDates: active, windows: windows)
+    }
+
+    nonisolated private static func column(
+        _ response: Input?, subgroup: Int, failed: Bool, dates: [Date], calendar: Calendar
+    ) -> [Date: ScheduleComparisonDay] {
+        func matches(_ lesson: DisciplineSchedule) -> Bool {
+            subgroup == 0 || lesson.subgroup == 0 || lesson.subgroup == subgroup
+        }
+        let termStart = response?.startDate.map(calendar.startOfDay)
+        let termEnd = response?.endDate.map(calendar.startOfDay)
+        let examStart = response?.examStart.map(calendar.startOfDay)
+        let examEnd = response?.examEnd.map(calendar.startOfDay)
+        var lessons: [Date: [DisciplineSchedule]] = [:]
+        if let response, let start = termStart, let end = termEnd, let first = dates.first, let last = dates.last {
+            let input = ScheduleTimelineBuilder.Input(
+                orderedDays: response.orderedDays.map {
+                    StudyDaySchedule(weekday: $0.weekday, lessons: $0.lessons.filter(matches))
+                }, startDate: start, endDate: end, selectedSubgroup: nil, includesOtherSubgroups: false
+            )
+            for day in ScheduleTimelineBuilder.buildTimeline(input: input, from: max(first, start), through: min(last, end)).days {
+                lessons[day.date] = day.lessons
+            }
+        }
+        for exam in response?.exams ?? [] where matches(exam) {
+            if let date = exam.lessonDate {
+                lessons[calendar.startOfDay(for: date), default: []].append(exam)
+            } else if let start = exam.startLessonDate, let end = exam.endLessonDate, calendar.isDate(start, inSameDayAs: end) {
+                lessons[calendar.startOfDay(for: start), default: []].append(exam)
+            }
+        }
+        var result: [Date: ScheduleComparisonDay] = [:]
+        for date in dates {
+            let term = response?.orderedDays.isEmpty == false && termStart.map { date >= $0 } == true
+                && termEnd.map { date <= $0 } == true
+            let session = response?.exams.isEmpty == false && examStart.map { date >= $0 } == true
+                && examEnd.map { date <= $0 } == true
+            let items = (lessons[date] ?? []).sorted(by: DisciplineSchedule.sortingComparator)
+            result[date] = ScheduleComparisonDay(
+                date: date, lessons: items, unavailable: failed || (!term && !session && items.isEmpty)
+            )
+        }
+        return result
     }
 
     /// Conservative: malformed lesson times make the day's availability unknown.

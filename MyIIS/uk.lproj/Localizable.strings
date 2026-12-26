@@ -233,6 +233,7 @@
 "gradebook_number_label" = "Номер заліковки";
 "gradebook_overall_average" = "Загальний середній бал: %@";
 "gradebook_overall_average_label" = "Середній бал";
+"gradebook_retake_rate" = "Частка перескладань";
 "gradebook_retakes" = "Перездачі";
 "gradebook_retakes_note" = "* Перездачі: значення та ймовірність з commonRetakes API";
 "gradebook_section_semester" = "Семестр";
@@ -914,3 +915,16 @@
 "offline_saved_data_warning" = "Дані можуть бути неактуальними. Збережені дані доступні без інтернету.";
 "rating_journal_omissions" = "Пропуски в журналі";
 "rating_journal_omissions_notice" = "Записи журналу можуть включати поважні причини. Пропуски без поважної причини показано у вкладці «Пропуски».";
+"free_auditories_menu_title" = "Вільні аудиторії";
+"free_auditories_title" = "Вільні аудиторії";
+"free_auditories_search_prompt" = "Номер аудиторії";
+"rooms_building" = "Корпус";
+"rooms_day" = "День";
+"rooms_slot" = "Пара";
+"rooms_current" = "Поточний";
+"rooms_full" = "На цю пару немає вільних аудиторій.";
+"rooms_not_found" = "Серед вільних аудиторій такого номера немає.";
+"rooms_free" = "Вільно";
+"rooms_source" = "За розкладом БДУІР. Фактична зайнятість може відрізнятися.";
+"rooms_unavailable" = "Не вдалося перевірити розклад аудиторій. Спробуйте ще раз за кілька хвилин.";
+"comparison_free" = "Вільно";

@@ -581,6 +581,10 @@ extension AcademicChangeNotificationService: UNUserNotificationCenterDelegate {
         let request = notification.request
         let isScheduleAlert = request.identifier.hasPrefix("schedule-change-")
             || (request.content.userInfo["action"] as? String) == "schedule_update"
+        if isScheduleAlert || request.identifier.hasPrefix("exam-reminder-") {
+            guard let group = request.content.userInfo["group"] as? String,
+                  group == AuthenticationService.shared.currentUser?.education.group.nilIfBlank else { return [] }
+        }
         if isScheduleAlert, !ScheduleNotificationMonitorService.shared.isScheduleChangesEnabled {
             return []
         }

@@ -25,7 +25,8 @@ struct ScheduleComparisonView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.layoutDirection) private var layoutDirection
-    @ScaledMetric(relativeTo: .body) private var cellHeight = 112
+    @State private var showsWindowInfo = false
+    @ScaledMetric(relativeTo: .subheadline) private var windowWidth = 96
 
     init(source: ScheduleServiceViewModel) {
         self.source = source
@@ -52,14 +53,17 @@ struct ScheduleComparisonView: View {
                         ? max(geometry.size.width, 600) : geometry.size.width
                     let columnWidth = max(0, (width - 33) / 2)
                     ScrollView(dynamicTypeSize.isAccessibilitySize ? [.horizontal, .vertical] : [.vertical]) {
-                        VStack(spacing: 8) {
+                        VStack(spacing: 12) {
                             HStack(spacing: 0) {
                                 groupControl(0).frame(width: columnWidth)
                                 Divider()
                                 groupControl(1).frame(width: columnWidth)
                             }
                             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
-                            if model.days[0].first?.date != Calendar.current.startOfDay(for: model.startDate) {
+                            if !model.loading.contains(true), let windows = model.commonWindows[model.startDate] {
+                                sharedTime(windows)
+                            }
+                            if model.loading.contains(true) || model.days[0].first?.date != model.startDate {
                                 ProgressView()
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 32)
@@ -73,21 +77,21 @@ struct ScheduleComparisonView: View {
                                 ForEach(model.rows) { row in
                                     ForEach(row.sharedLessons) { lesson in
                                         lessonButton(lesson, shared: true)
-                                            .frame(height: cellHeight + 16)
+                                            .fixedSize(horizontal: false, vertical: true)
                                             .background(
                                                 Color(uiColor: .secondarySystemGroupedBackground),
                                                 in: RoundedRectangle(cornerRadius: 14)
                                             )
                                     }
                                     if row.lessons.contains(where: { !$0.isEmpty }) {
-                                    ScheduleComparisonGridRow {
-                                        rowCell(row, side: 0).frame(width: columnWidth)
-                                    } right: {
-                                        rowCell(row, side: 1).frame(width: columnWidth)
-                                    }
-                                    .frame(height: cellHeight * CGFloat(row.capacity) + 8 * CGFloat(row.capacity - 1))
-                                    .background(Color(uiColor: .secondarySystemGroupedBackground))
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                        ScheduleComparisonGridRow {
+                                            rowCell(row, side: 0).frame(width: columnWidth)
+                                        } right: {
+                                            rowCell(row, side: 1).frame(width: columnWidth)
+                                        }
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .background(Color(uiColor: .secondarySystemGroupedBackground))
+                                        .clipShape(RoundedRectangle(cornerRadius: 14))
                                     }
                                 }
                             }
@@ -140,13 +144,50 @@ struct ScheduleComparisonView: View {
                 }
             }
             .task {
-                if model.schedules[0] == nil { await model.load(0) }
-                await model.rebuild()
-            }
-            .task(id: "\(model.startDate.timeIntervalSince1970)|\(model.subgroups)") {
-                await model.rebuild()
+                if model.schedules[0] == nil, !model.groupNames[0].isEmpty {
+                    await model.load(0)
+                } else {
+                    await model.rebuild()
+                }
             }
         }
+    }
+
+    private func sharedTime(_ windows: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(ScheduleComparisonCopy.text("common"))
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Button {
+                    showsWindowInfo.toggle()
+                } label: {
+                    Image(systemName: "info.circle")
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(ScheduleComparisonCopy.text("info"))
+            }
+            if windows.isEmpty {
+                Text(ScheduleComparisonCopy.text("no_common")).font(.subheadline)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: windowWidth), spacing: 6, alignment: .leading)], spacing: 8) {
+                    ForEach(windows, id: \.self) { window in
+                        Text(window)
+                            .font(.subheadline.weight(.medium).monospacedDigit())
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if showsWindowInfo {
+                Text(ScheduleComparisonCopy.text("availability_note"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.bottom, 14)
+        .background(Color.accentColor.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var daySwipe: some Gesture {
@@ -165,6 +206,7 @@ struct ScheduleComparisonView: View {
                 Image(systemName: "chevron.left").frame(width: 44, height: 44)
             }
             .accessibilityLabel(ScheduleComparisonCopy.text("previous_day"))
+            .disabled(model.loading.contains(true) || model.previousDay == nil)
             Button { showsCalendar = true } label: {
                 Text("\(model.startDate.formatted(.dateTime.day().month(.wide))) (\(model.startDate.formatted(.dateTime.weekday(.abbreviated)).capitalized))")
                     .font(.headline)
@@ -178,14 +220,15 @@ struct ScheduleComparisonView: View {
                 Image(systemName: "chevron.right").frame(width: 44, height: 44)
             }
             .accessibilityLabel(ScheduleComparisonCopy.text("next_day"))
+            .disabled(model.loading.contains(true) || model.nextDay == nil)
         }
     }
 
     private var calendarSheet: some View {
         NavigationStack {
             DatePicker(
-                ScheduleComparisonCopy.text("date"), selection: $model.startDate,
-                in: dateRange, displayedComponents: .date
+                ScheduleComparisonCopy.text("date"), selection: Binding(get: { model.startDate }, set: { model.show($0) }),
+                in: model.dateRange, displayedComponents: .date
             )
             .datePickerStyle(.graphical)
             .padding()
@@ -193,7 +236,7 @@ struct ScheduleComparisonView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(ScheduleComparisonCopy.text("today")) {
-                        model.startDate = Calendar.current.startOfDay(for: Date())
+                        model.show(Date())
                         showsCalendar = false
                     }
                 }
@@ -205,23 +248,9 @@ struct ScheduleComparisonView: View {
         .presentationDetents([.medium, .large])
     }
 
-    private var dateRange: ClosedRange<Date> {
-        let calendar = Calendar.current
-        let now = calendar.startOfDay(for: Date())
-        return (calendar.date(byAdding: .year, value: -1, to: now) ?? now)
-            ... (calendar.date(byAdding: .year, value: 1, to: now) ?? now)
-    }
-
     private func shift(_ count: Int) {
-        guard let date = Calendar.current.date(byAdding: .day, value: count, to: model.startDate),
-              dateRange.contains(date) else { return }
-        model.startDate = date
-    }
-
-    private func groupTitle(_ side: Int) -> String {
-        let subgroup = model.subgroups[side]
-        let suffix = subgroup == 0 ? ScheduleComparisonCopy.text("all_subgroups") : String(subgroup)
-        return "\(model.groupNames[side]) (\(suffix))"
+        guard !model.loading.contains(true) else { return }
+        model.show(count < 0 ? model.previousDay : model.nextDay)
     }
 
     private func groupControl(_ side: Int) -> some View {
@@ -242,7 +271,13 @@ struct ScheduleComparisonView: View {
                     }
                 }
                 Divider()
-                Picker(ScheduleComparisonCopy.text("subgroup"), selection: $model.subgroups[side]) {
+                Picker(ScheduleComparisonCopy.text("subgroup"), selection: Binding(
+                    get: { model.subgroups[side] },
+                    set: { value in
+                        model.subgroups[side] = value
+                        Task { await model.rebuild() }
+                    }
+                )) {
                     ForEach(model.subgroupOptions(side), id: \.self) { number in
                         Text(number == 0 ? ScheduleSubgroupFilter.all.localizedTitle
                              : ScheduleSubgroupFilter.subgroup(number).localizedTitle).tag(number)
@@ -253,16 +288,21 @@ struct ScheduleComparisonView: View {
                 VStack(spacing: 5) {
                     HStack(spacing: 5) {
                         Text(model.groupNames[side].isEmpty ? ScheduleComparisonCopy.text("choose_group")
-                             : groupTitle(side))
+                             : source.pinnedGroupAlias(for: model.groupNames[side]) ?? model.groupNames[side])
                             .font(.subheadline.weight(.semibold))
                         Image(systemName: "chevron.down").font(.caption2)
                     }
-                    if let alias = source.pinnedGroupAlias(for: model.groupNames[side]) {
-                        Text(alias).font(.caption).foregroundStyle(.secondary)
+                    if !model.groupNames[side].isEmpty {
+                        let number = model.subgroups[side]
+                        let filter: ScheduleSubgroupFilter = number == 0 ? .all : .subgroup(number)
+                        let group = source.pinnedGroupAlias(for: model.groupNames[side]) == nil ? "" : model.groupNames[side] + " · "
+                        Text(group + filter.localizedTitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, minHeight: 52)
+                .frame(maxWidth: .infinity, minHeight: 62)
                 .contentShape(Rectangle())
             }
             .accessibilityIdentifier("comparisonGroup\(side)")
@@ -304,16 +344,12 @@ struct ScheduleComparisonView: View {
                     start: row.startTime, end: row.endTime,
                     title: model.groupNames[side].isEmpty ? ScheduleComparisonCopy.text("choose_group")
                         : model.days[side].first?.unavailable != false ? ScheduleComparisonCopy.text("unavailable")
-                        : ScheduleComparisonCopy.text("gap")
+                        : NSLocalizedString("comparison_free", comment: "")
                 )
             } else {
-                ForEach(0 ..< row.capacity, id: \.self) { index in
-                    if row.lessons[side].indices.contains(index) {
-                        lessonButton(row.lessons[side][index])
-                            .frame(height: cellHeight)
-                    } else {
-                        Color.clear.frame(height: cellHeight).accessibilityHidden(true)
-                    }
+                ForEach(row.lessons[side]) { lesson in
+                    if lesson.id != row.lessons[side].first?.id { Divider() }
+                    lessonButton(lesson)
                 }
             }
         }
@@ -339,44 +375,37 @@ private struct ScheduleComparisonLessonCell: View {
     var isShared = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(alignment: .top, spacing: 6) {
-                Text(lesson.startLessonTime)
-                    .font(.caption.monospacedDigit().weight(.semibold))
-                Spacer(minLength: 0)
-                if !lesson.lessonTypeAbbrev.isEmpty {
-                    Text(lesson.lessonTypeAbbrev)
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(
-                            ScheduleColorPreferences.color(for: lesson.lessonTypeAbbrev).opacity(0.18),
-                            in: Capsule()
-                        )
-                }
-            }
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(lesson.startLessonTime)–\(lesson.endLessonTime)")
+                .font(.caption.monospacedDigit().weight(.medium))
+                .foregroundStyle(.secondary)
             HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(lesson.subject + (lesson.subgroup > 0 ? " (\(lesson.subgroup))" : ""))
-                        .font(isShared ? .title3.weight(.semibold) : .subheadline.weight(.semibold))
-                        .lineLimit(2)
-                    if !lesson.location.isEmpty {
-                        Text(lesson.location)
-                            .font(isShared ? .subheadline : .caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(lesson.subject + (lesson.subgroup > 0 ? " (\(lesson.subgroup))" : ""))
+                    .font(.headline)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 if let teacher = lesson.employees.first {
-                    TeacherAvatarView(teacher: teacher, size: isShared ? 44 : 28)
+                    TeacherAvatarView(teacher: teacher, size: isShared ? 36 : 26)
                 }
             }
-            .frame(maxWidth: isShared ? 280 : .infinity, maxHeight: .infinity, alignment: .center)
-            .frame(maxWidth: .infinity)
-            Text(lesson.endLessonTime)
-                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            if !lesson.lessonTypeAbbrev.isEmpty {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(ScheduleColorPreferences.color(for: lesson.lessonTypeAbbrev))
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                    Text(lesson.lessonTypeAbbrev)
+                        .font(.caption.weight(.medium))
+                }
+            }
+            if !lesson.location.isEmpty {
+                Text(lesson.location)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
         }
-        .padding(isShared ? 16 : 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityValue(lesson.employees.map(\.fullName).joined(separator: ", "))
     }
@@ -385,21 +414,17 @@ private struct ScheduleComparisonLessonCell: View {
 private struct ScheduleComparisonGapCell: View {
     let start: String
     let end: String
-    var title = ScheduleComparisonCopy.text("gap")
+    var title = NSLocalizedString("comparison_free", comment: "")
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(start).font(.caption.monospacedDigit())
-            Text(title)
-                .font(.subheadline)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .multilineTextAlignment(.center)
-            Text(end).font(.caption.monospacedDigit())
-        }
-        .foregroundStyle(Color(uiColor: .tertiaryLabel))
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Color.yellow.opacity(0.07))
+        Text(title)
+            .font(.subheadline)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.secondary)
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.secondary.opacity(0.05))
+            .accessibilityValue("\(start)–\(end)")
         .accessibilityElement(children: .combine)
     }
 }
@@ -486,13 +511,13 @@ private struct ScheduleComparisonGroupPicker: View {
                 ScheduleComparisonLessonCell(lesson: lesson)
             } right: {
                 ScheduleComparisonGapCell(start: "17:05", end: "18:30")
-            }.frame(height: 112)
+            }.fixedSize(horizontal: false, vertical: true)
             Divider()
             ScheduleComparisonGridRow {
                 ScheduleComparisonLessonCell(lesson: lesson)
             } right: {
                 ScheduleComparisonLessonCell(lesson: lesson)
-            }.frame(height: 112)
+            }.fixedSize(horizontal: false, vertical: true)
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -500,7 +525,7 @@ private struct ScheduleComparisonGroupPicker: View {
             RoundedRectangle(cornerRadius: 12).strokeBorder(Color(uiColor: .separator), lineWidth: 0.5)
         }
         ScheduleComparisonLessonCell(lesson: lesson, isShared: true)
-            .frame(height: 128)
+            .fixedSize(horizontal: false, vertical: true)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
         Spacer()
     }

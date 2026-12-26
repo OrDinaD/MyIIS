@@ -233,6 +233,7 @@
 "gradebook_number_label" = "Record book";
 "gradebook_overall_average" = "Overall GPA: %@";
 "gradebook_overall_average_label" = "Overall GPA";
+"gradebook_retake_rate" = "Retake rate";
 "gradebook_retakes" = "Retakes";
 "gradebook_retakes_note" = "* Retakes: value and probability from commonRetakes API";
 "gradebook_section_semester" = "Semester";
@@ -914,3 +915,16 @@
 "offline_saved_data_warning" = "Data may be out of date. Saved data is available offline.";
 "rating_journal_omissions" = "Journal absences";
 "rating_journal_omissions_notice" = "Journal entries may include excused absences. See Attendance for unexcused hours.";
+"free_auditories_menu_title" = "Free classrooms";
+"free_auditories_title" = "Free classrooms";
+"free_auditories_search_prompt" = "Room number";
+"rooms_building" = "Building";
+"rooms_day" = "Day";
+"rooms_slot" = "Class period";
+"rooms_current" = "Current";
+"rooms_full" = "No rooms are free for this period.";
+"rooms_not_found" = "No free rooms match this number.";
+"rooms_free" = "Available";
+"rooms_source" = "Based on the BSUIR timetable. Actual occupancy may vary.";
+"rooms_unavailable" = "Could not check room availability. Try again in a few minutes.";
+"comparison_free" = "Free";

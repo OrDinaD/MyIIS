@@ -233,6 +233,7 @@
 "gradebook_number_label" = "Номер зачётки";
 "gradebook_overall_average" = "Общий средний балл: %@";
 "gradebook_overall_average_label" = "Средний балл";
+"gradebook_retake_rate" = "Доля пересдач";
 "gradebook_retakes" = "Пересдачи";
 "gradebook_retakes_note" = "* Пересдачи: значение и вероятность из commonRetakes API";
 "gradebook_section_semester" = "Семестр";
@@ -914,3 +915,16 @@
 "offline_saved_data_warning" = "Данные могут быть неактуальны. Сохранённые данные доступны без интернета.";
 "rating_journal_omissions" = "Пропуски в журнале";
 "rating_journal_omissions_notice" = "Записи журнала могут включать уважительные причины. Неуважительные пропуски показаны во вкладке «Пропуски».";
+"free_auditories_menu_title" = "Свободные аудитории";
+"free_auditories_title" = "Свободные аудитории";
+"free_auditories_search_prompt" = "Номер аудитории";
+"rooms_building" = "Корпус";
+"rooms_day" = "День";
+"rooms_slot" = "Пара";
+"rooms_current" = "Текущая";
+"rooms_full" = "На эту пару нет свободных аудиторий.";
+"rooms_not_found" = "Среди свободных аудиторий такого номера нет.";
+"rooms_free" = "Свободно";
+"rooms_source" = "По расписанию БГУИР. Фактическая занятость может отличаться.";
+"rooms_unavailable" = "Не удалось проверить расписание аудиторий. Попробуйте ещё раз через несколько минут.";
+"comparison_free" = "Свободно";

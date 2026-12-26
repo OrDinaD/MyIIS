@@ -38,6 +38,7 @@ struct MyIISApp: App {
             }
             .task(id: "\(authService.currentUser?.education.group ?? "")|\(authService.isRestoringSession)") {
                 guard authService.currentUser != nil || !authService.isRestoringSession else { return }
+                await ExamReminderNotificationService.shared.removeObsoleteReminders()
                 await WidgetScheduleRefreshService.shared.updateAccountGroup(authService.currentUser?.education.group)
                 await RemoteNotificationService.shared.registerOnGateway()
             }

@@ -6,13 +6,19 @@
 import Foundation
 
 extension ScheduleServiceViewModel {
+    private var reminderGroup: String? {
+        guard mode == .group, dataSource == .api, let accountGroupName,
+              activeGroupNumber == accountGroupName, schedule?.group?.name.nilIfBlank == accountGroupName else { return nil }
+        return accountGroupName
+    }
+
     func enableExamRemindersFromUserAction() async {
-        guard let groupName = schedule?.group?.name.nilIfBlank ?? accountGroupName else {
+        guard let groupName = reminderGroup else {
             errorMessage = NSLocalizedString("services_schedule_report_group_missing", comment: "")
             return
         }
         let count = await ExamReminderNotificationService.shared.scheduleFromUserAction(
-            exams: filteredExams,
+            exams: schedule?.exams ?? [],
             groupName: groupName
         )
         if count > 0 {
@@ -23,8 +29,8 @@ extension ScheduleServiceViewModel {
     }
 
     func scheduleExamRemindersIfAuthorized() {
-        guard let groupName = schedule?.group?.name.nilIfBlank else { return }
-        let exams = filteredExams
+        guard let groupName = reminderGroup else { return }
+        let exams = schedule?.exams ?? []
         Task {
             await ExamReminderNotificationService.shared.scheduleIfAuthorized(
                 exams: exams,

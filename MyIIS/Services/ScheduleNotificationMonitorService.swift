@@ -88,13 +88,8 @@ final class ScheduleNotificationMonitorService: NSObject {
     ) async -> UIBackgroundFetchResult {
         guard isScheduleChangesEnabled || isAnnouncementsEnabled else { return .noData }
 
-        let targetGroup = forcedGroup
-            ?? AuthenticationService.shared.currentUser?.education.group
-            ?? defaults.string(forKey: "services.schedule.lastGroup")
-
-        guard let group = targetGroup?.trimmingCharacters(in: .whitespacesAndNewlines), !group.isEmpty else {
-            return .noData
-        }
+        guard let group = AuthenticationService.shared.currentUser?.education.group.nilIfBlank,
+              forcedGroup == nil || forcedGroup?.nilIfBlank == group else { return .noData }
         if let task = inFlightChecks[group] { return await task.value }
         if forcedGroup == nil, let lastCheck = lastChecks[group], Date().timeIntervalSince(lastCheck) < 60 {
             return .noData
@@ -129,6 +124,9 @@ final class ScheduleNotificationMonitorService: NSObject {
             let response = try await api.fetchGroupSchedule(
                 groupNumber: group, preferCachedResponse: false, allowsOfflineFallback: false
             )
+            guard response.group?.name.nilIfBlank == group,
+                  AuthenticationService.shared.currentUser?.education.group.nilIfBlank == group else { return .noData }
+            await ExamReminderNotificationService.shared.scheduleIfAuthorized(exams: response.exams, groupName: group)
             let snapshot = ScheduleNotificationSnapshot(response)
             guard !snapshot.lessons.isEmpty else { return .noData }
 
@@ -140,7 +138,9 @@ final class ScheduleNotificationMonitorService: NSObject {
             UserDefaultsPayloadStore.save(data, forKey: key, in: defaults)
             defaults.removeObject(forKey: "\(Self.legacyScheduleHashKey).\(group)")
 
-            guard isScheduleChangesEnabled, !suppressLocalAlerts, let previous,
+            guard AuthenticationService.shared.currentUser?.education.group.nilIfBlank == group,
+                  isScheduleChangesEnabled, !suppressLocalAlerts,
+                  !RemoteNotificationService.shared.hasRemoteAlerts(for: group), let previous,
                   let summary = snapshot.summary(since: previous) else { return .newData }
             let content = UNMutableNotificationContent()
             content.title = summary.title
@@ -149,7 +149,7 @@ final class ScheduleNotificationMonitorService: NSObject {
             content.sound = .default
             content.badge = 1
             content.threadIdentifier = "schedule-\(group)"
-            content.userInfo = ["destination": AppSection.schedule.rawValue]
+            content.userInfo = ["destination": AppSection.schedule.rawValue, "group": group]
 
             let request = UNNotificationRequest(
                 identifier: "schedule-change-\(UUID().uuidString)",
@@ -168,7 +168,7 @@ final class ScheduleNotificationMonitorService: NSObject {
     private func checkGroupAnnouncements(for group: String, suppressLocalAlerts: Bool) async -> UIBackgroundFetchResult {
         do {
             let announcements = try await api.fetchAnnouncements(groupNumber: group)
-            guard !announcements.isEmpty else { return .noData }
+            guard !announcements.isEmpty, AuthenticationService.shared.currentUser?.education.group.nilIfBlank == group else { return .noData }
 
             var seenIDs = Set(defaults.stringArray(forKey: "\(Self.seenAnnouncementIDsKey).\(group)") ?? [])
             let isFirstRun = seenIDs.isEmpty
