@@ -57,14 +57,11 @@ extension ScheduleServiceView {
             }
         }
 
-        ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                isSearchSheetPresented = true
-            } label: {
-                Label(
-                    NSLocalizedString("services_schedule_search_title", value: "Поиск расписания", comment: ""),
-                    systemImage: "magnifyingglass"
-                )
+        if openDirectory == nil {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(action: showSearch) {
+                    Label(NSLocalizedString("services_schedule_search_title", comment: ""), systemImage: "magnifyingglass")
+                }
             }
         }
 

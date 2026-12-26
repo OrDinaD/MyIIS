@@ -27,6 +27,16 @@ struct ScheduleServiceView: View {
     @State var selectedExamLesson: DisciplineSchedule?
     @State var isLocalScheduleEditorPresented = false
     @State var isSearchSheetPresented = false
+    var openDirectory: (() -> Void)?
+
+    func showSearch() {
+        if let openDirectory {
+            openDirectory()
+        } else {
+            isSearchSheetPresented = true
+        }
+    }
+
     @State var isSettingsSheetPresented = false
     @State var isDatePickerPresented = false
     @State private var selectedDateForJump = Date()

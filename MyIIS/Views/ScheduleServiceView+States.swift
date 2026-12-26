@@ -22,7 +22,7 @@ extension ScheduleServiceView {
                 .padding(.horizontal, 24)
 
             Button {
-                isSearchSheetPresented = true
+                showSearch()
             } label: {
                 Label(
                     NSLocalizedString("services_schedule_search_title", value: "Поиск расписания", comment: ""),
@@ -56,7 +56,7 @@ extension ScheduleServiceView {
 
             Button(NSLocalizedString("services_schedule_search_title", comment: "")) {
                 viewModel.errorMessage = nil
-                isSearchSheetPresented = true
+                showSearch()
             }
             .buttonStyle(.bordered)
         }

@@ -27,7 +27,7 @@ final class MyIISUITests: XCTestCase {
         XCTAssertTrue(scheduleTab.waitForExistence(timeout: 10), "Schedule must be the first available tab")
         scheduleTab.tap()
 
-        let searchButton = app.buttons["Поиск расписания"]
+        let searchButton = app.tabBars.buttons["Поиск"]
         XCTAssertTrue(searchButton.waitForExistence(timeout: 10), "Schedule search must stay available")
         searchButton.tap()
 
@@ -36,8 +36,8 @@ final class MyIISUITests: XCTestCase {
         XCTAssertTrue(groupMode.waitForExistence(timeout: 5), "Group lookup mode is missing")
         XCTAssertTrue(teacherMode.waitForExistence(timeout: 5), "Teacher lookup mode is missing")
         attachScheduleScreenshot(app, name: "Schedule group search")
-        XCTAssertTrue(app.textFields["schedule.search.field"].exists)
-        XCTAssertFalse(app.buttons["Закрыть"].exists, "Search dismisses with a swipe")
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(searchButton.isSelected, "Search should open in its own tab")
         teacherMode.tap()
         attachScheduleScreenshot(app, name: "Schedule teacher search")
         groupMode.tap()
@@ -64,19 +64,13 @@ final class MyIISUITests: XCTestCase {
         numberFinder.tap()
         XCTAssertTrue(app.buttons["schedule.numberFinder.digit.0"].waitForExistence(timeout: 5))
         app.buttons["Закрыть"].tap()
-        let field = app.textFields["schedule.search.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
         app.swipeDown()
         app.swipeDown()
-        if field.exists {
-            let handle = app.coordinate(withNormalizedOffset: .zero).withOffset(
-                CGVector(dx: app.frame.midX, dy: field.frame.minY - 28)
-            )
-            handle.press(forDuration: 0.1, thenDragTo: app.coordinate(
-                withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)
-            ))
-        }
-        XCTAssertFalse(app.textFields["schedule.search.field"].exists)
+        XCTAssertTrue(searchButton.isSelected, "Scrolling must not dismiss the directory")
+        XCTAssertTrue(groupMode.waitForExistence(timeout: 5))
+        scheduleTab.tap()
+        XCTAssertTrue(scheduleTab.isSelected)
+        XCTAssertFalse(app.searchFields.firstMatch.exists)
         XCTAssertTrue(scheduleTab.waitForExistence(timeout: 5))
     }
 

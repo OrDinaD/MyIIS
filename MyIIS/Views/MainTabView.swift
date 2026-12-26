@@ -55,13 +55,20 @@ private struct ModernMainTabView: View {
     let showProfile: Bool
     let showAttendance: Bool
     let showRating: Bool
+    @State private var schedule = ScheduleServiceViewModel()
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var hasSearchTab: Bool {
+        sizeClass == .regular || !showProfile || !showAttendance || !showRating
+    }
+
     @AppStorage("tabViewCustomization") private var tabCustomization: TabViewCustomization = TabViewCustomization()
 
     var body: some View {
         TabView(selection: tabBinding) {
             Tab(LocalizedStringKey("tab_schedule"), systemImage: AppTab.schedule.icon, value: AppTab.schedule) {
                 NavigationStack {
-                    ScheduleServiceView()
+                    ScheduleServiceView(viewModel: schedule, openDirectory: searchAction)
                 }
             }
             .customizationID("tab.schedule")
@@ -93,8 +100,24 @@ private struct ModernMainTabView: View {
             }
             .customizationID("tab.others")
             .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+
+            if hasSearchTab {
+                Tab(value: AppTab.search, role: .search) {
+                    ScheduleSearchTab(model: schedule)
+                }
+                .customizationID("tab.schedule.search")
+                .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+            }
         }
         .platformTabNavigation(customization: $tabCustomization)
+        .onChange(of: hasSearchTab, initial: true) {
+            if !hasSearchTab, router.selectedTab == .search { router.selectedTab = .schedule }
+        }
+    }
+
+    private var searchAction: (() -> Void)? {
+        guard hasSearchTab else { return nil }
+        return { router.selectedTab = .search }
     }
 
     private var tabBinding: Binding<AppTab> {
@@ -112,6 +135,20 @@ private struct ModernMainTabView: View {
                 }
             }
         )
+    }
+}
+
+struct ScheduleSearchTab: View {
+    let model: ScheduleServiceViewModel
+    private var router = AppRouter.shared
+
+    var body: some View {
+        NavigationStack {
+            ScheduleSearchSheet(viewModel: model, isPresented: Binding(
+                get: { router.selectedTab == .search },
+                set: { if !$0 { router.selectedTab = .schedule } }
+            ))
+        }
     }
 }
 

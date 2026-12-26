@@ -1519,6 +1519,34 @@
         }
       }
     },
+    "services_schedule_search_title" : {
+      "localizations" : {
+        "be" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пошук раскладу"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Search schedule"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Поиск расписания"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пошук розкладу"
+          }
+        }
+      }
+    },
     "tab_attendance" : {
       "localizations" : {
         "be" : {
@@ -3516,5 +3544,5 @@
       }
     }
   },
-  "version" : "1.0"
+  "version" : "1.3"
 }
