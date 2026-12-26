@@ -91,7 +91,11 @@ struct ScheduleSearchSheet: View {
         }
         .listStyle(.insetGrouped)
         .navigationTitle(NSLocalizedString("services_schedule_search_title", comment: ""))
-        .searchable(text: $query, prompt: Text(NSLocalizedString("directory_prompt", comment: "")))
+        .searchable(
+            text: $query,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: Text(NSLocalizedString("directory_prompt", comment: ""))
+        )
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await load(force: true) }
         .fullScreenCover(isPresented: $showsNumberFinder) {
