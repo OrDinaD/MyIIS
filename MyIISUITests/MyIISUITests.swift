@@ -27,7 +27,8 @@ final class MyIISUITests: XCTestCase {
         XCTAssertTrue(scheduleTab.waitForExistence(timeout: 10), "Schedule must be the first available tab")
         scheduleTab.tap()
 
-        let searchButton = app.tabBars.buttons["Поиск"]
+        XCTAssertFalse(app.tabBars.buttons["Поиск"].exists)
+        let searchButton = app.buttons["schedule.search.open"]
         XCTAssertTrue(searchButton.waitForExistence(timeout: 10), "Schedule search must stay available")
         searchButton.tap()
 
@@ -37,7 +38,6 @@ final class MyIISUITests: XCTestCase {
         XCTAssertTrue(teacherMode.waitForExistence(timeout: 5), "Teacher lookup mode is missing")
         attachScheduleScreenshot(app, name: "Schedule group search")
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(searchButton.isSelected, "Search should open in its own tab")
         teacherMode.tap()
         attachScheduleScreenshot(app, name: "Schedule teacher search")
         groupMode.tap()
@@ -66,9 +66,9 @@ final class MyIISUITests: XCTestCase {
         app.buttons["Закрыть"].tap()
         app.swipeDown()
         app.swipeDown()
-        XCTAssertTrue(searchButton.isSelected, "Scrolling must not dismiss the directory")
         XCTAssertTrue(groupMode.waitForExistence(timeout: 5))
-        scheduleTab.tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 5))
         XCTAssertTrue(scheduleTab.isSelected)
         XCTAssertFalse(app.searchFields.firstMatch.exists)
         XCTAssertTrue(scheduleTab.waitForExistence(timeout: 5))

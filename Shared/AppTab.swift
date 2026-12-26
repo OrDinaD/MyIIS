@@ -11,7 +11,6 @@ enum AppTab: String, CaseIterable, Identifiable {
     case attendance
     case rating
     case others
-    case search
 
     var id: String { rawValue }
 
@@ -23,7 +22,6 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .attendance: return "calendar.badge.clock"
         case .rating: return "chart.bar"
         case .others: return "square.grid.2x2"
-        case .search: return "magnifyingglass"
         }
     }
 
@@ -35,7 +33,6 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .attendance: return NSLocalizedString("tab_attendance", comment: "")
         case .rating: return NSLocalizedString("tab_rating", comment: "")
         case .others: return NSLocalizedString("tab_services", comment: "")
-        case .search: return NSLocalizedString("services_schedule_search_title", comment: "")
         }
     }
 }

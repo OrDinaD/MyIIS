@@ -1,6 +1,36 @@
 import SwiftUI
 
 extension ScheduleServiceView {
+    func showSearch() {
+        isDirectoryPresented = true
+    }
+
+    private var searchLabel: some View {
+        Label(NSLocalizedString("services_schedule_search_title", comment: ""), systemImage: "magnifyingglass")
+    }
+
+    @ViewBuilder
+    var floatingSearchButton: some View {
+        let button = Button(action: showSearch) {
+            searchLabel
+                .labelStyle(.iconOnly)
+                .font(.system(size: 21, weight: .medium))
+                .foregroundStyle(.primary)
+                .frame(width: 52, height: 52)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("schedule.search.open")
+
+        if #available(iOS 26.0, *) {
+            button.glassEffect(.regular.interactive(), in: .circle)
+        } else {
+            button
+                .background(.regularMaterial, in: Circle())
+                .shadow(color: .black.opacity(0.16), radius: 6, y: 2)
+        }
+    }
+
     // MARK: - Toolbar
 
     var isCurrentScheduleUserAccountGroup: Bool {
@@ -57,16 +87,12 @@ extension ScheduleServiceView {
             }
         }
 
-        if openDirectory == nil {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(action: showSearch) {
-                    Label(NSLocalizedString("services_schedule_search_title", comment: ""), systemImage: "magnifyingglass")
-                }
-            }
-        }
-
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
+                Button(action: showSearch) {
+                    searchLabel
+                }
+
                 Button {
                     isComparisonPresented = true
                 } label: {

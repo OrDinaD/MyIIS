@@ -26,17 +26,7 @@ struct ScheduleServiceView: View {
     @State var scheduleReportURL: URL?
     @State var selectedExamLesson: DisciplineSchedule?
     @State var isLocalScheduleEditorPresented = false
-    @State var isSearchSheetPresented = false
-    var openDirectory: (() -> Void)?
-
-    func showSearch() {
-        if let openDirectory {
-            openDirectory()
-        } else {
-            isSearchSheetPresented = true
-        }
-    }
-
+    @State var isDirectoryPresented = false
     @State var isSettingsSheetPresented = false
     @State var isDatePickerPresented = false
     @State private var selectedDateForJump = Date()
@@ -85,6 +75,12 @@ struct ScheduleServiceView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .scrollTargetLayout()
+            }
+            .contentMargins(.bottom, 68, for: .scrollContent)
+            .overlay(alignment: .bottomTrailing) {
+                floatingSearchButton
+                    .padding(.trailing, 20)
+                    .padding(.bottom, 10)
             }
             .simultaneousGesture(
                 DragGesture(minimumDistance: 30, coordinateSpace: .local)
@@ -203,8 +199,8 @@ struct ScheduleServiceView: View {
             )
         }
         .errorAlert($viewModel.noticeMessage, title: NSLocalizedString("services_schedule_title", comment: ""))
-        .navigationDestination(isPresented: $isSearchSheetPresented) {
-            ScheduleSearchSheet(viewModel: viewModel, isPresented: $isSearchSheetPresented)
+        .navigationDestination(isPresented: $isDirectoryPresented) {
+            ScheduleSearchSheet(viewModel: viewModel, isPresented: $isDirectoryPresented)
         }
         .sheet(isPresented: $isFreeAuditoriesPresented) {
             FreeAuditoriesView()

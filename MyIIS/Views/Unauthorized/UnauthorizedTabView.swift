@@ -26,48 +26,19 @@ enum UnauthorizedAppTab: String, CaseIterable, Identifiable {
 
 struct UnauthorizedTabView: View {
     private var router = AppRouter.shared
-    @State private var schedule = ScheduleServiceViewModel()
     @State private var selectedTab: UnauthorizedAppTab = .schedule
 
     var body: some View {
         if #available(iOS 18.0, *) {
-            TabView(selection: modernSelection) {
-                Tab(LocalizedStringKey("tab_schedule"), systemImage: AppTab.schedule.icon, value: AppTab.schedule) {
-                    NavigationStack {
-                        ScheduleServiceView(viewModel: schedule, openDirectory: { router.selectedTab = .search })
-                    }
-                }
-                Tab(LocalizedStringKey("unauthorized_rating_title"), systemImage: AppTab.rating.icon, value: AppTab.rating) {
-                    UnauthorizedRatingView()
-                }
-                Tab(LocalizedStringKey("tab_services"), systemImage: AppTab.others.icon, value: AppTab.others) {
-                    OthersTabView()
-                }
-                Tab(value: AppTab.search, role: .search) {
-                    ScheduleSearchTab(model: schedule)
-                }
-            }
-            .platformTabNavigation()
-            .automaticTabBarAppearance()
-            .appBackground()
-            .reduceMotionSensitive()
+            baseTabView
+                .platformTabNavigation()
+                .onChange(of: router.selectedTab) { _, newValue in syncWithAppTab(newValue) }
+                .onAppear { syncWithAppTab(router.selectedTab) }
         } else {
             baseTabView
                 .onChange(of: router.selectedTab) { _, newValue in syncWithAppTab(newValue) }
                 .onAppear { syncWithAppTab(router.selectedTab) }
         }
-    }
-
-    private var modernSelection: Binding<AppTab> {
-        Binding(
-            get: {
-                switch router.selectedTab {
-                case .schedule, .rating, .others, .search: router.selectedTab
-                default: .schedule
-                }
-            },
-            set: { router.selectedTab = $0 }
-        )
     }
 
     private func syncWithAppTab(_ appTab: AppTab) {
