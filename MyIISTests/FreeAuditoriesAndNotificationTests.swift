@@ -201,6 +201,38 @@ final class FreeAuditoriesAndNotificationTests: XCTestCase {
         XCTAssertTrue(update.body.contains("→"))
     }
 
+    func testExamRequiresExplicitGroupAndCombinesDuplicateRows() throws {
+        let data = Data("""
+        {"exams":[
+        {"subject":"A","dateLesson":"25.12.2026","lessonTypeAbbrev":"Экзамен","studentGroups":[{"name":"42"}]},
+        {"subject":"B","lessonTypeAbbrev":"Экзамен","studentGroups":[{"name":"43"}]},
+        {"subject":"C","lessonTypeAbbrev":"Экзамен"},
+        {"subject":"D","lessonTypeAbbrev":"Консультация","studentGroups":[{"name":"42"}]}
+        ]}
+        """.utf8)
+        let exams = try JSONDecoder().decode(PublicScheduleResponse.self, from: data).exams
+        let selected = exams.filter { $0.isExamReminderEligible(for: "42") }
+        XCTAssertEqual(selected.map(\.subject), ["A"])
+        let reminders = ExamReminderNotificationService.dailyReminders(
+            exams + exams + exams, group: "42", calendar: Calendar.current, now: .distantPast
+        )
+        XCTAssertEqual(reminders.count, 1)
+        let body = try XCTUnwrap(reminders.values.first)
+        XCTAssertEqual(body.split(separator: "\n").count, 1)
+    }
+
+    func testYesterdayDisappearingIsNotACancellation() throws {
+        let before = try scheduleSnapshot("""
+        {"exams":[{"subject":"A","dateLesson":"23.12.2026"},{"subject":"B","dateLesson":"25.12.2026"}]}
+        """)
+        let after = try scheduleSnapshot("""
+        {"exams":[{"subject":"B","dateLesson":"25.12.2026"}]}
+        """)
+        let today = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-24T12:00:00Z"))
+        XCTAssertNil(after.summary(since: before, from: today))
+        XCTAssertNotNil(after.summary(since: before))
+    }
+
     private func scheduleSnapshot(_ json: String) throws -> ScheduleNotificationSnapshot {
         let response = try JSONDecoder().decode(PublicScheduleResponse.self, from: Data(json.utf8))
         return ScheduleNotificationSnapshot(response)

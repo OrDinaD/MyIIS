@@ -10,6 +10,31 @@ final class ExamReminderNotificationService {
     private var pendingUpdate: Task<Int, Never>?
     private static let prefix = "exam-reminder-"
 
+    private var accountKey: String? {
+        guard let user = AuthenticationService.shared.currentUser,
+              let group = user.education.group.nilIfBlank else { return nil }
+        return "examReminders.v3.\(user.id).\(group)"
+    }
+
+    var isEnabled: Bool {
+        guard let accountKey else { return false }
+        return UserDefaults.standard.bool(forKey: accountKey)
+    }
+
+    func setEnabled(_ enabled: Bool) async {
+        guard let accountKey, let group = AuthenticationService.shared.currentUser?.education.group.nilIfBlank else { return }
+        if enabled {
+            guard await requestAuthorizationIfNeeded(), accountKey == self.accountKey else { return }
+        }
+        UserDefaults.standard.set(enabled, forKey: accountKey)
+        if enabled {
+            await ScheduleNotificationMonitorService.shared.checkForUpdates(forcedGroup: group, suppressLocalAlerts: true)
+        } else {
+            pendingUpdate?.cancel()
+            await removeObsoleteReminders()
+        }
+    }
+
     private init(
         notificationCenter: UNUserNotificationCenter = .current(),
         calendar: Calendar = .current
@@ -20,6 +45,7 @@ final class ExamReminderNotificationService {
 
     @discardableResult
     func scheduleIfAuthorized(exams: [DisciplineSchedule], groupName: String) async -> Int {
+        guard isEnabled else { return 0 }
         let settings = await notificationCenter.notificationSettings()
         guard Self.isAuthorized(settings.authorizationStatus) else { return 0 }
         return await enqueue(exams: exams, groupName: groupName)
@@ -27,7 +53,9 @@ final class ExamReminderNotificationService {
 
     @discardableResult
     func scheduleFromUserAction(exams: [DisciplineSchedule], groupName: String) async -> Int {
-        guard await requestAuthorizationIfNeeded() else { return 0 }
+        guard let accountKey, await requestAuthorizationIfNeeded(), accountKey == self.accountKey,
+              AuthenticationService.shared.currentUser?.education.group.nilIfBlank == groupName else { return 0 }
+        UserDefaults.standard.set(true, forKey: accountKey)
         return await enqueue(exams: exams, groupName: groupName)
     }
 
@@ -35,7 +63,7 @@ final class ExamReminderNotificationService {
         _ = await pendingUpdate?.value
         let requests = await notificationCenter.pendingNotificationRequests()
         let current = AuthenticationService.shared.currentUser?.education.group.nilIfBlank
-        let keep = current.map(identifierPrefix)
+        let keep = isEnabled ? current.map(identifierPrefix) : nil
         let obsolete = requests.map(\.identifier).filter { identifier in
             guard identifier.hasPrefix(Self.prefix) else { return false }
             return keep.map { !identifier.hasPrefix($0) } ?? true
@@ -44,7 +72,7 @@ final class ExamReminderNotificationService {
     }
 
     private func enqueue(exams: [DisciplineSchedule], groupName: String) async -> Int {
-        guard AuthenticationService.shared.currentUser?.education.group.nilIfBlank == groupName else { return 0 }
+        guard isEnabled, AuthenticationService.shared.currentUser?.education.group.nilIfBlank == groupName else { return 0 }
         let previous = pendingUpdate
         previous?.cancel()
         let update = Task {
@@ -59,35 +87,27 @@ final class ExamReminderNotificationService {
     private func schedule(exams: [DisciplineSchedule], groupName: String) async -> Int {
         let prefix = identifierPrefix(for: groupName)
         let pending = await notificationCenter.pendingNotificationRequests()
-        guard !Task.isCancelled, AuthenticationService.shared.currentUser?.education.group.nilIfBlank == groupName else { return 0 }
+        guard !Task.isCancelled, isEnabled, prefix == identifierPrefix(for: groupName),
+              AuthenticationService.shared.currentUser?.education.group.nilIfBlank == groupName else { return 0 }
         let oldIDs = pending.map(\.identifier).filter { $0.hasPrefix(Self.prefix) }
         notificationCenter.removePendingNotificationRequests(withIdentifiers: oldIDs)
 
         let selection = ExamSelection(group: groupName)
-        let examItems = exams
-            .filter(selection.includes)
-            .filter { $0.isExamReminderEligible(for: groupName) }
-            .compactMap { exam -> (exam: DisciplineSchedule, reminderDate: Date)? in
-                guard let reminderDate = reminderDate(for: exam) else { return nil }
-                return (exam, reminderDate)
-            }
-            .sorted { lhs, rhs in lhs.reminderDate < rhs.reminderDate }
-
+        let byDate = Self.dailyReminders(exams.filter(selection.includes), group: groupName, calendar: calendar, now: Date())
         var scheduledCount = 0
-        var seen = Set<String>()
-        for item in examItems {
-            guard !Task.isCancelled, AuthenticationService.shared.currentUser?.education.group.nilIfBlank == groupName else { break }
-            let identifier = "\(prefix)\(Int(item.reminderDate.timeIntervalSince1970))-\(item.exam.startLessonTime)-\(item.exam.title)"
-            guard seen.insert(identifier).inserted else { continue }
+        for date in byDate.keys.sorted() {
+            guard !Task.isCancelled, isEnabled, prefix == identifierPrefix(for: groupName),
+                  let items = byDate[date] else { break }
+            let identifier = "\(prefix)\(Int(date.timeIntervalSince1970))"
             let content = UNMutableNotificationContent()
             content.title = "Завтра экзамен · \(groupName)"
             content.userInfo = ["group": groupName, "destination": AppSection.schedule.rawValue]
-            content.body = notificationBody(for: item.exam)
+            content.body = items
             content.sound = .default
             content.threadIdentifier = "exam-reminders"
             content.categoryIdentifier = "exam-reminders"
 
-            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: item.reminderDate)
+            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             let request = UNNotificationRequest(
                 identifier: identifier,
@@ -106,27 +126,25 @@ final class ExamReminderNotificationService {
         return scheduledCount
     }
 
-    private func reminderDate(for exam: DisciplineSchedule) -> Date? {
-        guard let examDate = exam.lessonDate else { return nil }
-        guard let previousDay = calendar.date(byAdding: .day, value: -1, to: examDate) else { return nil }
-        let reminderDate = calendar.date(bySettingHour: 19, minute: 30, second: 0, of: previousDay)
-        guard let reminderDate, reminderDate > Date() else { return nil }
-        return reminderDate
+    static func dailyReminders(
+        _ exams: [DisciplineSchedule], group: String, calendar: Calendar, now: Date
+    ) -> [Date: String] {
+        var days: [Date: [DisciplineSchedule]] = [:]
+        for exam in exams where exam.isExamReminderEligible(for: group) {
+            guard let examDate = exam.lessonDate,
+                  let previous = calendar.date(byAdding: .day, value: -1, to: examDate),
+                  let date = calendar.date(bySettingHour: 19, minute: 30, second: 0, of: previous),
+                  date > now else { continue }
+            days[date, default: []].append(exam)
+        }
+        return days.mapValues { notificationBody(for: $0) }
     }
 
-    private func notificationBody(for exam: DisciplineSchedule) -> String {
-        let subject = exam.title.replacingOccurrences(of: "📣 ", with: "")
-        var details: [String] = []
-
-        if !exam.timeRange.isEmpty {
-            details.append(exam.timeRange)
+    private static func notificationBody(for exams: [DisciplineSchedule]) -> String {
+        let lines = exams.map { exam in
+            [exam.title, exam.timeRange, exam.location].filter { !$0.isEmpty }.joined(separator: " · ")
         }
-        if !exam.location.isEmpty {
-            details.append(exam.location)
-        }
-
-        let suffix = details.isEmpty ? "Проверь время и аудиторию в расписании." : "\(details.joined(separator: ", "))."
-        return "Вижу, у тебя завтра \(subject). Выдохни, собери всё нужное и ложись пораньше. \(suffix) Удачи — ты справишься."
+        return Set(lines).sorted().joined(separator: "\n")
     }
 
     private func requestAuthorizationIfNeeded() async -> Bool {
@@ -148,8 +166,12 @@ final class ExamReminderNotificationService {
         }
     }
 
+    func accepts(_ identifier: String, group: String) -> Bool {
+        isEnabled && identifier.hasPrefix(identifierPrefix(for: group))
+    }
+
     private func identifierPrefix(for groupName: String) -> String {
-        "\(Self.prefix)v2-\(groupName)-"
+        "\(Self.prefix)v3-\(groupName)-\(AuthenticationService.shared.currentUser?.id ?? 0)-"
     }
 
     private static func isAuthorized(_ status: UNAuthorizationStatus) -> Bool {
@@ -179,19 +201,19 @@ private struct ExamSelection {
     }
 
     func includes(_ exam: DisciplineSchedule) -> Bool {
-        if exam.subgroup != 0 { return exam.subgroup == subgroup }
+        if exam.subgroup != 0, exam.subgroup != subgroup { return false }
         let key = ScheduleServiceViewModel.subjectKey(exam)
         let teacher = ScheduleServiceViewModel.isLanguageSubject(key) ? languageTeacher : teachers[key]
-        guard let teacher, !exam.employees.isEmpty else { return true }
+        guard let teacher else { return true }
         return exam.employees.contains { $0.id == teacher }
     }
 }
 
-private extension DisciplineSchedule {
+extension DisciplineSchedule {
     func isExamReminderEligible(for group: String) -> Bool {
         let type = lessonTypeAbbrev.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let groups = studentGroups.compactMap { $0.name?.nilIfBlank }
         return !isAnnouncement && ["экзамен", "экз", "экз."].contains(type)
-            && (groups.isEmpty || groups.contains(group))
+            && groups.contains(group) && !subject.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }

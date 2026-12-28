@@ -36,7 +36,7 @@ struct MyIISApp: App {
             .onAppear {
                 handlePendingAppIntentNavigation()
             }
-            .task(id: "\(authService.currentUser?.education.group ?? "")|\(authService.isRestoringSession)") {
+            .task(id: "\(authService.currentUser?.id ?? 0)|\(authService.currentUser?.education.group ?? "")|\(authService.isRestoringSession)") {
                 guard authService.currentUser != nil || !authService.isRestoringSession else { return }
                 await ExamReminderNotificationService.shared.removeObsoleteReminders()
                 await WidgetScheduleRefreshService.shared.updateAccountGroup(authService.currentUser?.education.group)
@@ -64,9 +64,8 @@ struct MyIISApp: App {
             handlePendingAppIntentNavigation()
             Task {
                 async let widgetRefresh: Void = WidgetScheduleRefreshService.shared.refresh()
-                async let registration: Void = RemoteNotificationService.shared.registerOnGateway()
+                await RemoteNotificationService.shared.registerOnGateway()
                 await ScheduleNotificationMonitorService.shared.checkForUpdates()
-                await registration
                 await widgetRefresh
             }
             guard authService.isSessionReady,
@@ -94,9 +93,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         CrashDiagnosticManager.shared.start()
         AcademicChangeNotificationService.shared.configureAtLaunch()
         RemoteNotificationService.shared.requestAuthorizationAndRegister()
-        Task {
-            await ScheduleNotificationMonitorService.shared.checkForUpdates()
-        }
         return true
     }
 

@@ -301,6 +301,10 @@ struct ScheduleSettingsView: View {
 }
 
 struct ScheduleChangeNotificationToggle: View {
+    @ObservedObject private var account = AuthenticationService.shared
+    @State private var examEnabled = false
+    @State private var updating = false
+
     @AppStorage(
         ScheduleNotificationMonitorService.scheduleChangesEnabledKey,
         store: UserDefaults(suiteName: AppGroup.identifier) ?? .standard
@@ -324,6 +328,27 @@ struct ScheduleChangeNotificationToggle: View {
                 Image(systemName: "bell.badge.fill")
                     .foregroundStyle(.orange)
                     .accessibilityHidden(true)
+            }
+        }
+
+        if let user = account.currentUser {
+            Toggle(isOn: Binding(
+                get: { examEnabled },
+                set: { enabled in
+                    updating = true
+                    Task {
+                        let reminders = ExamReminderNotificationService.shared
+                        await reminders.setEnabled(enabled)
+                        examEnabled = reminders.isEnabled
+                        updating = false
+                    }
+                }
+            )) {
+                Label("services_schedule_exam_reminders", systemImage: "calendar")
+            }
+            .disabled(updating)
+            .task(id: user.id) {
+                examEnabled = ExamReminderNotificationService.shared.isEnabled
             }
         }
     }

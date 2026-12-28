@@ -14,7 +14,7 @@ final class ScheduleNotificationMonitorService: NSObject {
 
     static let scheduleChangesEnabledKey = "services.schedule.notifications.scheduleChanges"
     static let announcementsEnabledKey = "services.schedule.notifications.announcements"
-    private static let scheduleSnapshotKey = "services.schedule.notifications.snapshot.v1"
+    private static let scheduleSnapshotKey = "services.schedule.notifications.snapshot.v2"
     private static let legacyScheduleHashKey = "services.schedule.notifications.lastHash.v2"
     private static let seenAnnouncementIDsKey = "services.schedule.notifications.seenAnnouncements"
     private static let lastCheckTimestampKey = "services.schedule.notifications.lastCheck"
@@ -22,6 +22,7 @@ final class ScheduleNotificationMonitorService: NSObject {
     private let defaults: UserDefaults
     private let api: ServiceEndpointsAPI
     private var inFlightChecks: [String: Task<UIBackgroundFetchResult, Never>] = [:]
+    private var suppressedGroups = Set<String>()
     private var lastChecks: [String: Date] = [:]
     private let notificationCenter = UNUserNotificationCenter.current()
 
@@ -86,11 +87,14 @@ final class ScheduleNotificationMonitorService: NSObject {
         forcedGroup: String? = nil,
         suppressLocalAlerts: Bool = false
     ) async -> UIBackgroundFetchResult {
-        guard isScheduleChangesEnabled || isAnnouncementsEnabled else { return .noData }
+        guard isScheduleChangesEnabled || ExamReminderNotificationService.shared.isEnabled || isAnnouncementsEnabled else { return .noData }
 
         guard let group = AuthenticationService.shared.currentUser?.education.group.nilIfBlank,
               forcedGroup == nil || forcedGroup?.nilIfBlank == group else { return .noData }
-        if let task = inFlightChecks[group] { return await task.value }
+        if let task = inFlightChecks[group] {
+            if suppressLocalAlerts { suppressedGroups.insert(group) }
+            return await task.value
+        }
         if forcedGroup == nil, let lastCheck = lastChecks[group], Date().timeIntervalSince(lastCheck) < 60 {
             return .noData
         }
@@ -98,13 +102,14 @@ final class ScheduleNotificationMonitorService: NSObject {
         inFlightChecks[group] = task
         let result = await task.value
         inFlightChecks[group] = nil
+        suppressedGroups.remove(group)
         if result != .failed { lastChecks[group] = Date() }
         return result
     }
 
     private func performCheck(for group: String, suppressLocalAlerts: Bool) async -> UIBackgroundFetchResult {
         var results: [UIBackgroundFetchResult] = []
-        if isScheduleChangesEnabled {
+        if isScheduleChangesEnabled || ExamReminderNotificationService.shared.isEnabled {
             results.append(await checkScheduleChanges(for: group, suppressLocalAlerts: suppressLocalAlerts))
         }
 
@@ -127,6 +132,7 @@ final class ScheduleNotificationMonitorService: NSObject {
             guard response.group?.name.nilIfBlank == group,
                   AuthenticationService.shared.currentUser?.education.group.nilIfBlank == group else { return .noData }
             await ExamReminderNotificationService.shared.scheduleIfAuthorized(exams: response.exams, groupName: group)
+            guard isScheduleChangesEnabled else { return .noData }
             let snapshot = ScheduleNotificationSnapshot(response)
             guard !snapshot.lessons.isEmpty else { return .noData }
 
@@ -139,9 +145,9 @@ final class ScheduleNotificationMonitorService: NSObject {
             defaults.removeObject(forKey: "\(Self.legacyScheduleHashKey).\(group)")
 
             guard AuthenticationService.shared.currentUser?.education.group.nilIfBlank == group,
-                  isScheduleChangesEnabled, !suppressLocalAlerts,
+                  isScheduleChangesEnabled, !suppressLocalAlerts, !suppressedGroups.contains(group),
                   !RemoteNotificationService.shared.hasRemoteAlerts(for: group), let previous,
-                  let summary = snapshot.summary(since: previous) else { return .newData }
+                  let summary = snapshot.summary(since: previous, from: Calendar.current.startOfDay(for: Date())) else { return .newData }
             let content = UNMutableNotificationContent()
             content.title = summary.title
             content.subtitle = String(localized: "Группа \(group)")
@@ -152,7 +158,7 @@ final class ScheduleNotificationMonitorService: NSObject {
             content.userInfo = ["destination": AppSection.schedule.rawValue, "group": group]
 
             let request = UNNotificationRequest(
-                identifier: "schedule-change-\(UUID().uuidString)",
+                identifier: "schedule-change-\(group)",
                 content: content,
                 trigger: nil
             )
@@ -317,16 +323,23 @@ struct ScheduleNotificationSnapshot: Codable, Equatable {
                 day.lessons.filter { !$0.isAnnouncement }.map { Lesson($0, period: .current, weekday: day.weekday) }
             } + schedule.notificationNextDays.flatMap { day in
                 day.lessons.filter { !$0.isAnnouncement }.map { Lesson($0, period: .next, weekday: day.weekday) }
-            } + schedule.exams.filter { !$0.isAnnouncement }.map { Lesson($0, period: .exam) }
+            } + schedule.exams.filter { exam in
+                guard !exam.isAnnouncement else { return false }
+                guard let group = schedule.group?.name.nilIfBlank else { return true }
+                return exam.studentGroups.contains { $0.name?.nilIfBlank == group }
+            }.map { Lesson($0, period: .exam) }
         )
         examStart = schedule.startExamsDate
         examEnd = schedule.endExamsDate
     }
 
-    func summary(since old: Self) -> Summary? {
+    func summary(since old: Self, from today: Date = .distantPast) -> Summary? {
         guard !lessons.isEmpty, !old.lessons.isEmpty else { return nil }
-        let added = Dictionary(grouping: lessons.subtracting(old.lessons), by: \.key)
-        let removed = Dictionary(grouping: old.lessons.subtracting(lessons), by: \.key)
+        func active(_ lesson: Lesson) -> Bool {
+            (lesson.date ?? lesson.lastDate ?? .distantFuture) >= today
+        }
+        let added = Dictionary(grouping: lessons.subtracting(old.lessons).filter(active), by: \.key)
+        let removed = Dictionary(grouping: old.lessons.subtracting(lessons).filter(active), by: \.key)
         let keys = Set(added.keys).union(removed.keys)
         var examLines: [String] = []
         var otherLines: [String] = []

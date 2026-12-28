@@ -198,14 +198,12 @@ final class AcademicChangeNotificationService: NSObject {
         async let dormitoryApplicationsResponse = fetchDormitoryApplicationsForMonitoring()
         async let penaltiesResponse = fetchPenaltiesForMonitoring()
         async let certificatesResponse = fetchCertificatesForMonitoring()
-        async let studyPlanResponse = fetchStudyPlanForMonitoring(group: personalProfile.studentGroup)
-        let (markbook, lessons, dormitoryApplications, penalties, certificates, studyPlan) = try await (
+        let (markbook, lessons, dormitoryApplications, penalties, certificates) = try await (
             markbookResponse,
             ratingLessonsResponse,
             dormitoryApplicationsResponse,
             penaltiesResponse,
-            certificatesResponse,
-            studyPlanResponse
+            certificatesResponse
         )
 
         let now = Date()
@@ -216,7 +214,7 @@ final class AcademicChangeNotificationService: NSObject {
             dormitoryApplications: dormitoryApplications,
             penalties: penalties,
             certificates: certificates,
-            studyPlan: studyPlan,
+            studyPlan: nil,
             previousSnapshot: oldSnapshot
         )
         GradebookCacheStore.save(markbook: markbook, currentCourse: personalProfile.course, updatedAt: now)
@@ -235,7 +233,8 @@ final class AcademicChangeNotificationService: NSObject {
 
         guard deliverNotifications, let oldSnapshot else { return [] }
         let changes = newSnapshot.changes(since: oldSnapshot).filter {
-            $0.source != .schedule || ScheduleNotificationMonitorService.shared.isScheduleChangesEnabled
+            // Schedule notifications belong to ScheduleNotificationMonitorService.
+            $0.source != .schedule
         }
         if !changes.isEmpty {
             await deliverNotification(for: changes)
@@ -512,18 +511,6 @@ private extension AcademicChangeNotificationService {
         }
     }
 
-    private func fetchStudyPlanForMonitoring(group: String?) async -> StudyPlan? {
-        guard let group = group, !group.isEmpty else { return nil }
-        do {
-            return try await apiService.getStudyPlan(for: group)
-        } catch is CancellationError {
-            return nil
-        } catch {
-            logService.log("⚠️ Study plan change check failed: \(error.localizedDescription)")
-            return nil
-        }
-    }
-
     private func updateWidgetSnapshot(with snapshot: AcademicChangeSnapshot) {
         let totalHours = snapshot.omissionItems.reduce(0) { $0 + $1.hours }
         let previousHours = MyIISDataStore.loadData()?.unexcusedAbsences
@@ -584,6 +571,11 @@ extension AcademicChangeNotificationService: UNUserNotificationCenterDelegate {
         if isScheduleAlert || request.identifier.hasPrefix("exam-reminder-") {
             guard let group = request.content.userInfo["group"] as? String,
                   group == AuthenticationService.shared.currentUser?.education.group.nilIfBlank else { return [] }
+        }
+        if request.identifier.hasPrefix("exam-reminder-"),
+           let group = request.content.userInfo["group"] as? String,
+           !ExamReminderNotificationService.shared.accepts(request.identifier, group: group) {
+            return []
         }
         if isScheduleAlert, !ScheduleNotificationMonitorService.shared.isScheduleChangesEnabled {
             return []
